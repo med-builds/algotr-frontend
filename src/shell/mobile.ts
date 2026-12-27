@@ -5,6 +5,7 @@ export const PHONE_VIEWS = [
   "/",
   "/dashboard",
   "/command-center",
+  "/activity",
   "/positions",
   "/markets",
   "/risk",

@@ -54,6 +54,7 @@ export function App() {
               <Route index element={<Dashboard />} />
               <Route path="dashboard" element={<Dashboard />} />
               <Route path="command-center" element={<CommandCenter />} />
+              <Route path="activity" element={<CommandCenter />} />
               <Route path="reconciliation" element={<Reconciliation />} />
               <Route path="markets" element={<Markets />} />
               <Route path="positions" element={<Positions />} />

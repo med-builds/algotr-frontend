@@ -1,6 +1,6 @@
 import { HotkeysProvider } from "@blueprintjs/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -15,6 +15,7 @@ import {
   ALL_TAB_ROUTES,
   activeTabForPath,
   breadcrumbsForPath,
+  PRIMARY_WORKSPACES,
   rollupWorkspaceBadges,
   WORKSPACES,
   workspaceForPath,
@@ -29,69 +30,72 @@ vi.mock("@blueprintjs/core", async () => {
   };
 });
 
-describe("5-workspace navigation model", () => {
-  it("organizes all routes into 5 cohesive workspaces", () => {
+describe("Task-oriented navigation model", () => {
+  it("exposes five primary destinations while preserving all existing routes", () => {
+    expect(PRIMARY_WORKSPACES.map((w) => w.label)).toEqual([
+      "Overview",
+      "Portfolio",
+      "Activity",
+      "Research",
+      "Safety",
+    ]);
     expect(WORKSPACES.map((w) => w.id)).toEqual([
-      "desk",
-      "trade",
-      "strategies",
+      "overview",
+      "portfolio",
+      "activity",
+      "research",
       "safety",
       "system",
     ]);
-    expect(ALL_TAB_ROUTES.length).toBe(18);
+    expect(ALL_TAB_ROUTES).toHaveLength(18);
+    expect(new Set(ALL_TAB_ROUTES.map((route) => route.path)).size).toBe(18);
   });
 
-  it("resolves workspace and active tab for top-level, nested, and alias routes", () => {
-    const deskRoot = workspaceForPath("/");
-    expect(deskRoot.id).toBe("desk");
-    expect(activeTabForPath(deskRoot, "/").label).toBe("Overview");
-    expect(activeTabForPath(deskRoot, "/dashboard").label).toBe("Overview");
+  it("resolves canonical, legacy, and nested routes", () => {
+    const overview = workspaceForPath("/");
+    expect(overview.id).toBe("overview");
+    expect(overview.tabs).toHaveLength(1);
+    expect(activeTabForPath(overview, "/dashboard").label).toBe("Overview");
 
-    const commandCenter = workspaceForPath("/command-center");
-    expect(commandCenter.id).toBe("desk");
-    expect(activeTabForPath(commandCenter, "/command-center").label).toBe("Command Center");
-    expect(activeTabForPath(commandCenter, "/command-center").path).toBe("/command-center");
-    expect(deskRoot.tabs[0]?.match?.("/command-center")).toBe(false);
+    for (const path of ["/command-center", "/activity"]) {
+      const activity = workspaceForPath(path);
+      expect(activity.id).toBe("activity");
+      expect(activeTabForPath(activity, path).path).toBe("/command-center");
+    }
+    expect(workspaceForPath("/orders").id).toBe("activity");
+    expect(workspaceForPath("/blotter").id).toBe("activity");
+    expect(workspaceForPath("/positions").id).toBe("portfolio");
 
-    const trade = workspaceForPath("/orders");
-    expect(trade.id).toBe("trade");
-    expect(activeTabForPath(trade, "/orders").label).toBe("Orders");
+    const research = workspaceForPath("/strategies/momentum-v1");
+    expect(research.id).toBe("research");
+    expect(research.defaultPath).toBe("/research");
+    expect(research.phoneDefaultPath).toBe("/signals");
+    expect(activeTabForPath(research, "/strategies/momentum-v1").path).toBe("/strategies");
 
-    const strategies = workspaceForPath("/strategies/momentum-v1");
-    expect(strategies.id).toBe("strategies");
-    expect(activeTabForPath(strategies, "/strategies/momentum-v1").path).toBe("/strategies");
-
-    const safety = workspaceForPath("/compliance");
-    expect(safety.id).toBe("safety");
-    expect(activeTabForPath(safety, "/compliance").label).toBe("Compliance");
-
-    const system = workspaceForPath("/settings");
-    expect(system.id).toBe("system");
-    expect(activeTabForPath(system, "/settings").label).toBe("Settings");
+    expect(activeTabForPath(workspaceForPath("/compliance"), "/compliance").label).toBe(
+      "Shariah compliance",
+    );
+    expect(workspaceForPath("/settings").id).toBe("system");
   });
 
   it("builds structured breadcrumbs including nested strategy details", () => {
-    expect(breadcrumbsForPath("/")).toEqual([{ label: "Desk", to: "/" }, { label: "Overview" }]);
+    expect(breadcrumbsForPath("/")).toEqual([{ label: "Overview" }]);
     expect(breadcrumbsForPath("/command-center")).toEqual([
-      { label: "Desk", to: "/" },
-      { label: "Command Center" },
+      { label: "Activity", to: "/command-center" },
+      { label: "Decisions" },
     ]);
     expect(breadcrumbsForPath("/orders")).toEqual([
-      { label: "Trade", to: "/positions" },
+      { label: "Activity", to: "/command-center" },
       { label: "Orders" },
     ]);
-    expect(breadcrumbsForPath("/strategies")).toEqual([{ label: "Strategies" }]);
-    expect(breadcrumbsForPath("/strategies/momentum-v1")).toEqual([
-      { label: "Strategies", to: "/strategies" },
-      { label: "momentum-v1" },
-    ]);
     expect(breadcrumbsForPath("/strategies/alpha%20v2")).toEqual([
+      { label: "Research", to: "/research" },
       { label: "Strategies", to: "/strategies" },
       { label: "alpha v2" },
     ]);
   });
 
-  it("rolls up per-tab badges by highest severity onto their parent workspace", () => {
+  it("rolls up badges to their new task-oriented destinations", () => {
     const rolled = rollupWorkspaceBadges({
       "/orders": { text: "3", intent: "none" },
       "/risk": { text: "watch", intent: "warning" },
@@ -99,9 +103,8 @@ describe("5-workspace navigation model", () => {
       "/reconciliation": { text: "1", intent: "danger" },
       "/signals": { text: "1 cut", intent: "warning" },
     });
-
-    expect(rolled.trade).toEqual({ text: "3", intent: "none" });
-    expect(rolled.strategies).toEqual({ text: "1 cut", intent: "warning" });
+    expect(rolled.activity).toEqual({ text: "3", intent: "none" });
+    expect(rolled.research).toEqual({ text: "1 cut", intent: "warning" });
     expect(rolled.safety).toEqual({ text: "3", intent: "danger" });
     expect(rolled.system).toBeUndefined();
   });
@@ -260,6 +263,7 @@ describe("WorkspaceTabs roving keyboard navigation & mobile safety", () => {
   it("allows monitoring-safe routes including /command-center on phones while gating mutations", () => {
     expect(allowedOnPhone("/")).toBe(true);
     expect(allowedOnPhone("/command-center")).toBe(true);
+    expect(allowedOnPhone("/activity")).toBe(true);
     expect(allowedOnPhone("/positions")).toBe(true);
     expect(allowedOnPhone("/orders")).toBe(false);
     expect(allowedOnPhone("/settings")).toBe(false);
@@ -276,33 +280,31 @@ describe("WorkspaceTabs roving keyboard navigation & mobile safety", () => {
       createElement(
         QueryClientProvider,
         { client },
-        createElement(MemoryRouter, { initialEntries: ["/"] }, createElement(WorkspaceTabs)),
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/command-center"] },
+          createElement(WorkspaceTabs),
+        ),
       ),
     );
 
-    const overviewTab = screen.getByRole("tab", { name: "Overview" });
-    const ccTab = screen.getByRole("tab", { name: "Command Center" });
-    expect(overviewTab).toHaveAttribute("aria-selected", "true");
-    expect(overviewTab).toHaveAttribute("tabindex", "0");
-    expect(ccTab).toHaveAttribute("aria-selected", "false");
-    expect(ccTab).toHaveAttribute("tabindex", "-1");
+    const decisions = screen.getByRole("tab", { name: "Decisions" });
+    const orders = screen.getByRole("tab", { name: "Orders" });
+    const audit = screen.getByRole("tab", { name: "Audit log" });
+    expect(decisions).toHaveAttribute("aria-selected", "true");
+    expect(decisions).toHaveAttribute("tabindex", "0");
+    expect(orders).toHaveAttribute("tabindex", "-1");
 
-    overviewTab.focus();
+    decisions.focus();
     await user.keyboard("{ArrowRight}");
-    expect(ccTab).toHaveAttribute("aria-selected", "true");
-    expect(ccTab).toHaveFocus();
-
+    expect(orders).toHaveAttribute("aria-selected", "true");
+    expect(orders).toHaveFocus();
     await user.keyboard("{Home}");
-    expect(overviewTab).toHaveAttribute("aria-selected", "true");
-    expect(overviewTab).toHaveFocus();
-
+    expect(decisions).toHaveFocus();
     await user.keyboard("{End}");
-    expect(ccTab).toHaveAttribute("aria-selected", "true");
-    expect(ccTab).toHaveFocus();
-
-    await user.keyboard("{ArrowLeft}");
-    expect(overviewTab).toHaveAttribute("aria-selected", "true");
-    expect(overviewTab).toHaveFocus();
+    expect(audit).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(decisions).toHaveFocus();
   });
 
   it("renders shell landmarks, density/motion attributes, and gates New order FAB on phones", async () => {
@@ -356,5 +358,8 @@ describe("WorkspaceTabs roving keyboard navigation & mobile safety", () => {
 
     const bottomNav = screen.getByRole("navigation", { name: "Primary navigation" });
     expect(bottomNav.querySelectorAll("button")).toHaveLength(5);
+    for (const name of ["Overview", "Portfolio", "Activity", "Research", "Safety"]) {
+      expect(within(bottomNav).getByRole("button", { name })).toBeInTheDocument();
+    }
   });
 });

@@ -13,7 +13,6 @@ import { useDensity } from "./density";
 import { EnvTint } from "./EnvTint";
 import { CriticalStrip, StaleBanner } from "./Freshness";
 import { Hotkeys } from "./Hotkeys";
-import { HotkeyTip } from "./HotkeyTip";
 import { allowedOnPhone, usePhone } from "./mobile";
 import { useEffectiveReducedMotion, usePref, useTimezone } from "./prefs";
 import { Sidebar } from "./Sidebar";
@@ -104,7 +103,7 @@ export function Shell() {
                       </p>
                       <div className="inline-actions">
                         <Button intent="primary" icon="dashboard" onClick={() => navigate("/")}>
-                          Go to Desk
+                          Go to Overview
                         </Button>
                         <Button outlined icon="th-list" onClick={() => navigate("/positions")}>
                           View Positions
@@ -122,26 +121,11 @@ export function Shell() {
                 className="shell-foot"
                 style={phone ? { gridColumn: 1, gridRow: 3, paddingBottom: 84 } : { minHeight: 28 }}
               >
-                <span>Algotr Financial Intelligence</span>
+                {!phone ? <span>Algotr Financial Intelligence</span> : null}
                 <span>Long-only · Cash account</span>
-                <span>Zone: {zone}</span>
+                {!phone ? <span>Zone: {zone}</span> : null}
                 {!phone ? <span>Ctrl+K Command palette · Esc×2 Kill switch</span> : null}
               </footer>
-              {!phone && pathname !== "/" && pathname !== "/orders" ? (
-                <aside aria-label="Quick order action">
-                  <HotkeyTip combo="b">
-                    <Button
-                      className="ticket-button m3-fab"
-                      intent="primary"
-                      large
-                      icon="plus"
-                      text="New order"
-                      onClick={() => open()}
-                      aria-label="New order"
-                    />
-                  </HotkeyTip>
-                </aside>
-              ) : null}
               <SymbolDrawer symbol={inspectedSymbol} onClose={() => setInspectedSymbol(null)} />
               <CopilotDrawer isOpen={copilotOpen} onClose={() => setCopilotOpen(false)} />
               <EvaluateDecisionDialog

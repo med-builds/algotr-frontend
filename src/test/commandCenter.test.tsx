@@ -3,7 +3,10 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ActionInbox } from "../components/desk/ActionInbox";
+import { AutopilotOverview } from "../components/desk/AutopilotOverview";
 import { IntelligenceOverview } from "../components/desk/IntelligenceOverview";
+import { Readiness } from "../components/desk/Readiness";
 import {
   DecisionDetail,
   decisionLifecycleState,
@@ -169,7 +172,12 @@ interface FetchRequestRecord {
   method: string;
 }
 
-function installApiFetchStub(options?: { decisions?: TradeDecision[]; orders?: Order[] }) {
+function installApiFetchStub(options?: {
+  decisions?: TradeDecision[];
+  orders?: Order[];
+  unavailable?: string[];
+  healthy?: boolean;
+}) {
   const requests: FetchRequestRecord[] = [];
   const decisions = options?.decisions ?? [makeDecision()];
   const orders = options?.orders ?? [
@@ -191,9 +199,18 @@ function installApiFetchStub(options?: { decisions?: TradeDecision[]; orders?: O
 
     const pathname = new URL(url, window.location.origin).pathname;
 
+    if (options?.unavailable?.includes(pathname)) return new Response(null, { status: 503 });
+
     if (pathname === "/systematic/automation") {
       return reply({
-        config: { mode: "paper", engine: "nautilus", max_drawdown: 0.1, paused: [] },
+        config: {
+          mode: "paper",
+          automatic: true,
+          engine: "nautilus",
+          max_drawdown: 0.1,
+          paused: [],
+        },
+        next_run: null,
         halted: null,
         kill_state: "normal",
         book: { drawdown: 0.01 },
@@ -213,7 +230,8 @@ function installApiFetchStub(options?: { decisions?: TradeDecision[]; orders?: O
       return reply({
         benchmark: "SPUS",
         regime: makeDecision().market_regime,
-        active_breaker_count: 1,
+        active_breaker_count: options?.healthy ? 0 : 1,
+        evidence: { halted: false },
         recent_rejection_count: 0,
         recent_drift_count: 0,
         recent_decision_count: decisions.length,
@@ -310,6 +328,9 @@ function installApiFetchStub(options?: { decisions?: TradeDecision[]; orders?: O
     if (pathname === "/ledger/reconciliation") {
       return reply({ ok: true, differences: [] });
     }
+    if (pathname === "/data-quality") return reply({ verified: true, findings: [] });
+    if (pathname === "/models/health" && options?.healthy)
+      return reply([{ subject: "test-model", failure_type: null }]);
     if (pathname === "/drift/status") {
       return reply({ streams: [] });
     }
@@ -407,57 +428,94 @@ describe("IntelligenceOverview & CommandCenter", () => {
     expect(screen.getByText("Markets Route")).toBeInTheDocument();
   });
 
-  it("renders CommandCenter system overview with actual node health, pipeline, attention, and decisions", async () => {
+  it("shows decisions first, defers technical diagnostics, and does not submit orders", async () => {
     const requests = installApiFetchStub();
-
+    const user = userEvent.setup();
     renderWithProviders(
       <Routes>
         <Route path="/command-center" element={<CommandCenter />} />
         <Route path="/system" element={<div>System Route</div>} />
       </Routes>,
     );
-
-    const systemOverview = document.querySelector("#cc-system-overview");
-    expect(systemOverview).toBeInTheDocument();
-    if (!(systemOverview instanceof HTMLElement)) {
-      throw new Error("#cc-system-overview not found");
-    }
-
-    for (const label of [
-      "Trading mode",
-      "Market-data freshness",
-      "Market regime",
-      "Trading-node health",
-      "Broker connectivity",
-      "Active risk breakers",
-      "Shariah governance",
-    ]) {
-      expect(within(systemOverview).getByText(label)).toBeInTheDocument();
-    }
-
-    expect(await within(systemOverview).findAllByText("Node online")).toHaveLength(2);
-    expect(
-      within(systemOverview).getByText(/running · paper · last heartbeat/i),
-    ).toBeInTheDocument();
-    const sysHealthLink = within(systemOverview).getByRole("link", { name: "System Health" });
-    expect(sysHealthLink).toHaveAttribute("href", "/system");
-
-    // 7-stage pipeline
-    const pipelineNav = screen.getByRole("navigation", {
-      name: "7-stage autonomous decision pipeline",
-    });
-    expect(pipelineNav.querySelectorAll(".pipeline-stage")).toHaveLength(7);
-
-    // Prioritized Attention Center
-    expect(await screen.findByText("Attention center")).toBeInTheDocument();
-    expect(screen.getByText("1 active risk breaker")).toBeInTheDocument();
-
-    // Recent trade decisions section & grid data
-    expect(screen.getByText("Recent trade decisions")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Activity", level: 1 })).toBeInTheDocument();
     expect(await screen.findByText("halal-etf-trend")).toBeInTheDocument();
+    expect(screen.getByText("Recent trade decisions")).toBeInTheDocument();
+    expect(screen.queryByText("Needs attention")).not.toBeInTheDocument();
+    expect(screen.queryByText("Alpaca connection & node telemetry")).not.toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Execution and system telemetry" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByText("Node online")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Decision pipeline" }));
+    expect(
+      screen
+        .getByRole("navigation", { name: "7-stage autonomous decision pipeline" })
+        .querySelectorAll(".pipeline-stage"),
+    ).toHaveLength(7);
+    expect(requests.some((r) => r.method === "POST")).toBe(false);
+  });
 
-    // Verify no order submission occurred automatically
-    expect(requests.some((r) => r.method === "POST" && r.url.includes("/orders"))).toBe(false);
+  it("does not report healthy readiness when safety evidence is missing", async () => {
+    installApiFetchStub({
+      healthy: true,
+      unavailable: [
+        "/system/connection",
+        "/data-quality",
+        "/compliance/impact",
+        "/models/health",
+        "/systematic/automation",
+      ],
+    });
+    renderWithProviders(
+      <>
+        <AutopilotOverview />
+        <Readiness detailed />
+        <ActionInbox dayPl={450} lastEquity={99550} />
+      </>,
+    );
+    expect(
+      await screen.findByText("Automation status unavailable. No current mode verified."),
+    ).toBeInTheDocument();
+    const readiness = screen.getByRole("region", { name: "Operational readiness" });
+    expect(within(readiness).getAllByText("Not verified").length).toBeGreaterThan(1);
+    expect(
+      within(readiness).getByText(
+        "Some evidence is unavailable. This summary cannot verify readiness.",
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/Some safety checks are unavailable/)).toBeInTheDocument();
+    expect(
+      screen.queryByText("No issues reported by the monitored checks."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps reported risk issues visible even when other evidence is unavailable", async () => {
+    installApiFetchStub({ unavailable: ["/data-quality", "/models/health"] });
+    renderWithProviders(
+      <>
+        <Readiness />
+        <ActionInbox dayPl={450} lastEquity={99550} />
+      </>,
+    );
+    expect(await screen.findByText("1 active risk breaker")).toBeInTheDocument();
+    expect(await screen.findByText(/This list may be incomplete/)).toBeInTheDocument();
+    const readiness = screen.getByRole("region", { name: "Operational readiness" });
+    expect(within(readiness).getAllByText("Issue reported").length).toBeGreaterThan(0);
+    expect(
+      within(readiness).getByText(
+        "Some evidence is unavailable. This summary cannot verify readiness.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("reports only observed clear checks without implying execution authorization", async () => {
+    installApiFetchStub({ healthy: true });
+    renderWithProviders(<Readiness />);
+    const readiness = screen.getByRole("region", { name: "Operational readiness" });
+    expect(await within(readiness).findAllByText("No reported issue")).not.toHaveLength(0);
+    await screen.findByRole("link", { name: /Models & drift.*No reported issue/ });
+    expect(within(readiness).queryByText("Not verified")).not.toBeInTheDocument();
   });
 
   it("renders separate Risk and Shariah columns in Recent trade decisions with block tooltips", async () => {

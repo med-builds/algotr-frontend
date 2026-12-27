@@ -29,15 +29,20 @@ Center uses the backend's 24-hour rejection window and displays missing
 compliance verdicts with their supplied rationale rather than calling them
 failed screens.
 
-## Workspaces (5 workspaces, 17 routes)
+## Workspaces
+
+Five primary destinations, with System and Settings kept as secondary diagnostics. Existing routes and keyboard shortcuts remain valid.
 
 | Workspace | Routes | Purpose |
 | --- | --- | --- |
-| **Desk** | `/` (`/dashboard`, `/command-center`) | Autonomous system status, 5-stage decision pipeline, actionable inbox, and inspectable `TradeDecision` history |
-| **Trade** | `/positions`, `/orders`, `/blotter`, `/markets`, `/book` | Market regime, reliability scoring, opportunity scanner, cross-market & event studies, charts, execution |
-| **Strategies** | `/strategies`, `/automation`, `/signals`, `/backtesting`, `/research` | Research Factory, Digital Market Lab, Strategy DNA & Capacity, Graveyard, Deterministic Replay, AI Roles, Signals & Counterfactuals |
-| **Safety** | `/risk`, `/compliance`, `/reconciliation`, `/audit` | Digital Twin, EVT tail risk, Knowledge Graph, Portfolio Mandates (policy profiles), Shariah governance (AAOIFI 21 / DJIM / S&P / MSCI), purification, audit log |
-| **System** | `/system`, `/settings` | Operational readiness fault attribution, data quality hash chain, reliability probe, density/theme preferences |
+| **Overview** | `/` (`/dashboard`) | Autopilot, attention required, account performance, observed readiness; portfolio detail and journal on demand |
+| **Portfolio** | `/positions`, `/markets`, `/book` | Holdings, market research and specialist order book |
+| **Activity** | `/command-center` (`/activity`), `/orders`, `/blotter`, `/audit` | Persisted decisions, evidence, orders, fills and audit history; pipeline and execution telemetry on demand |
+| **Research** | `/research`, `/strategies`, `/automation`, `/signals`, `/backtesting` | Research experiments, models, strategy lifecycle and testing |
+| **Safety** | `/risk`, `/compliance`, `/reconciliation` | Risk, mandates, Shariah governance, purification and reconciliation |
+| **System (secondary)** | `/system`, `/settings` | Detailed operational readiness, technical diagnostics and preferences |
+
+The shared readiness summary is read-only and reports observed checks, not authorization to trade. Missing data and failed requests remain unverified; reported issues remain visible. The global kill switch and mobile mutation guard are unchanged. Manual order entry remains available in Orders and the desktop command palette.
 
 See [docs/INTEGRATION_BLUEPRINT.md](docs/INTEGRATION_BLUEPRINT.md) for the full endpoint mapping, persistence vs on-demand boundaries, and mobile read-only safety matrix.
 

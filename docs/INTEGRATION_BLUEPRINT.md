@@ -1,15 +1,18 @@
 # Algotr Frontend–Backend Integration Blueprint
 
 ## 1. Architecture & Information Architecture
-Algotr operates as an **Autonomous Investment Operations Platform** preserving the 5-workspace, 17-route React 19 + TypeScript + BlueprintJS v6 + TanStack Query + OpenAPI terminal (`algotr-frontend`) paired with the FastAPI + PostgreSQL + NautilusTrader backend (`algotr-backend`, **159 OpenAPI paths** synchronized in `src/api/schema.d.ts`).
+Algotr operates as an **Autonomous Investment Operations Platform** using the task-oriented React 19 + TypeScript + BlueprintJS v6 + TanStack Query + OpenAPI terminal (`algotr-frontend`) paired with the FastAPI + PostgreSQL + NautilusTrader backend (`algotr-backend`, **159 OpenAPI paths** synchronized in `src/api/schema.d.ts`).
 
-| Workspace | Routes (17 total) | Core Product Question |
+| Workspace | Routes | Core Product Question |
 | :--- | :--- | :--- |
-| **Desk** | `/` (aliases `/dashboard`, `/command-center`) | What is the autonomous system doing, and why did it decide? |
-| **Trade** | `/positions`, `/orders`, `/blotter`, `/markets`, `/book` | What is happening in the market, and what opportunities exist? |
-| **Strategies** | `/strategies`, `/automation`, `/signals`, `/backtesting`, `/research` | How strong, distinct, and reproducible are our strategies and models? |
-| **Safety** | `/risk`, `/compliance`, `/reconciliation`, `/audit` | Is every decision safe, governed, and Shariah-compliant? |
-| **System** | `/system`, `/settings` | Is the platform healthy, fresh, and safe to operate right now? |
+| **Overview** | `/`, `/dashboard` | What is ALGOTr doing, how is my portfolio performing, and what needs attention? |
+| **Portfolio** | `/positions`, `/markets`, `/book` | What is held and what is happening in the market? |
+| **Activity** | `/command-center`, `/activity`, `/orders`, `/blotter`, `/audit` | What decisions were recorded, and what executed? |
+| **Research** | `/research`, `/strategies`, `/automation`, `/signals`, `/backtesting` | Are models and strategies supported by evidence? |
+| **Safety** | `/risk`, `/compliance`, `/reconciliation` | What risk and Shariah conditions need review? |
+| **System (secondary)** | `/system`, `/settings` | Which technical checks are unavailable, degraded or reporting issues? |
+
+Overview and System share the same read-only readiness view; observations do not authorize execution. Activity retains the Command Center deep link and puts decision history first, with the pipeline and specialist telemetry available on demand. Mobile preserves monitoring access and the existing mutation guard.
 
 ## 2. Backend Endpoint Mapping (New Intelligence, Governance & Data Quality Routes)
 

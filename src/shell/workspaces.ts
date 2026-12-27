@@ -1,6 +1,6 @@
 import type { IconName } from "@blueprintjs/icons";
 
-export type WorkspaceId = "desk" | "trade" | "strategies" | "safety" | "system";
+export type WorkspaceId = "overview" | "portfolio" | "activity" | "research" | "safety" | "system";
 
 export interface WorkspaceTab {
   path: string;
@@ -30,8 +30,8 @@ export interface BreadcrumbItem {
 
 export const WORKSPACES: WorkspaceDef[] = [
   {
-    id: "desk",
-    label: "Desk",
+    id: "overview",
+    label: "Overview",
     icon: "dashboard",
     defaultPath: "/",
     tabs: [
@@ -41,33 +41,44 @@ export const WORKSPACES: WorkspaceDef[] = [
         icon: "dashboard",
         match: (p) => p === "/" || p === "/dashboard",
       },
-      {
-        path: "/command-center",
-        label: "Command Center",
-        icon: "control",
-      },
     ],
   },
   {
-    id: "trade",
-    label: "Trade",
-    icon: "exchange",
+    id: "portfolio",
+    label: "Portfolio",
+    icon: "briefcase",
     defaultPath: "/positions",
     tabs: [
-      { path: "/positions", label: "Positions", icon: "th-list" },
-      { path: "/orders", label: "Orders", icon: "exchange" },
-      { path: "/blotter", label: "Blotter", icon: "th-derived" },
+      { path: "/positions", label: "Holdings", icon: "th-list" },
       { path: "/markets", label: "Markets", icon: "timeline-line-chart" },
       { path: "/book", label: "Order book", icon: "layers" },
     ],
   },
   {
-    id: "strategies",
-    label: "Strategies",
-    icon: "layout-auto",
-    defaultPath: "/strategies",
+    id: "activity",
+    label: "Activity",
+    icon: "timeline-events",
+    defaultPath: "/command-center",
+    tabs: [
+      {
+        path: "/command-center",
+        label: "Decisions",
+        icon: "predictive-analysis",
+        match: (p) => p === "/command-center" || p === "/activity",
+      },
+      { path: "/orders", label: "Orders", icon: "exchange" },
+      { path: "/blotter", label: "Executions", icon: "th-derived" },
+      { path: "/audit", label: "Audit log", icon: "manual" },
+    ],
+  },
+  {
+    id: "research",
+    label: "Research",
+    icon: "lab-test",
+    defaultPath: "/research",
     phoneDefaultPath: "/signals",
     tabs: [
+      { path: "/research", label: "Research", icon: "lab-test" },
       {
         path: "/strategies",
         label: "Strategies",
@@ -75,9 +86,8 @@ export const WORKSPACES: WorkspaceDef[] = [
         match: (p) => p === "/strategies" || p.startsWith("/strategies/"),
       },
       { path: "/automation", label: "Automation", icon: "automatic-updates" },
-      { path: "/signals", label: "Signals & XAI", icon: "predictive-analysis" },
-      { path: "/backtesting", label: "Backtesting", icon: "history" },
-      { path: "/research", label: "Research", icon: "lab-test" },
+      { path: "/signals", label: "Signals", icon: "predictive-analysis" },
+      { path: "/backtesting", label: "Backtests", icon: "history" },
     ],
   },
   {
@@ -87,9 +97,8 @@ export const WORKSPACES: WorkspaceDef[] = [
     defaultPath: "/risk",
     tabs: [
       { path: "/risk", label: "Risk", icon: "shield" },
-      { path: "/compliance", label: "Compliance", icon: "endorsed" },
+      { path: "/compliance", label: "Shariah compliance", icon: "endorsed" },
       { path: "/reconciliation", label: "Reconciliation", icon: "comparison" },
-      { path: "/audit", label: "Audit log", icon: "manual" },
     ],
   },
   {
@@ -103,6 +112,8 @@ export const WORKSPACES: WorkspaceDef[] = [
     ],
   },
 ];
+
+export const PRIMARY_WORKSPACES = WORKSPACES.filter((workspace) => workspace.id !== "system");
 
 export const ALL_TAB_ROUTES: (WorkspaceTab & { workspace: WorkspaceDef })[] = WORKSPACES.flatMap(
   (workspace) => workspace.tabs.map((tab) => ({ ...tab, workspace })),

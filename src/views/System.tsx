@@ -3,7 +3,6 @@ import type { ColDef } from "ag-grid-community";
 import { useState } from "react";
 import { api } from "../api/client";
 import {
-  useEvidenceQuery,
   useFreshnessQuery,
   useMarketFeedQuery,
   useModelsHealthQuery,
@@ -11,6 +10,7 @@ import {
   useSystemStatusQuery,
 } from "../api/queries";
 import type { components } from "../api/schema";
+import { Readiness } from "../components/desk/Readiness";
 import { PanelTitle, Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
@@ -296,14 +296,12 @@ function Components() {
 }
 
 function OperationalReadiness() {
-  const status = useSystemStatusQuery();
-  const freshness = useFreshnessQuery();
-  const connection = useSystemConnectionQuery();
-  const node = useNodeHeartbeat();
-  const drift = api.useQuery("get", "/drift/status", undefined, { refetchInterval: 60_000 });
-  const evidence = useEvidenceQuery(10);
-  const modelsHealth = useModelsHealthQuery();
-  const dq = api.useQuery("get", "/data-quality", { params: { query: { limit: 50 } } });
+  const dq = api.useQuery(
+    "get",
+    "/data-quality",
+    { params: { query: { limit: 50 } } },
+    { staleTime: 30_000, refetchInterval: 60_000 },
+  );
   const [probeSym, setProbeSym] = useState("SPUS");
   const cleanProbe = normalizeSymbol(probeSym) || "SPUS";
   const reliability = api.useQuery(
@@ -313,106 +311,9 @@ function OperationalReadiness() {
     { enabled: Boolean(cleanProbe), retry: false, staleTime: 60_000 },
   );
 
-  const staleFeeds = (freshness.data?.feeds ?? []).filter((f) => f.level !== "ok").length;
-  const brokerDown = Object.values(connection.data?.connected ?? {}).some((v) => !v);
-  const driftCut = (drift.data?.streams ?? []).filter((s) => Boolean(s.until)).length;
-  const modelTechnical = (modelsHealth.data ?? []).filter(
-    (m) => m.failure_type === "technical",
-  ).length;
-  const modelStatistical = (modelsHealth.data ?? []).filter(
-    (m) => m.failure_type === "statistical",
-  ).length;
-  const breakersOpen = evidence.data?.active_breakers.length ?? 0;
-  const halted = Boolean(evidence.data?.halted);
-  const backendErrors = (status.data?.checks ?? []).filter((c) => c.level === "error").length;
-  const dqIntact = dq.data?.verified ?? true;
-
-  const safe =
-    !halted &&
-    breakersOpen === 0 &&
-    !brokerDown &&
-    node.up &&
-    backendErrors === 0 &&
-    dqIntact &&
-    modelTechnical === 0;
-  const domains: {
-    label: string;
-    badgeKind: "risk" | "connectivity";
-    badgeValue: string;
-    badgeLabel: string;
-    detail: string;
-  }[] = [
-    {
-      label: "Data provider",
-      badgeKind: "connectivity",
-      badgeValue: !dqIntact ? "offline" : staleFeeds > 0 ? "stale" : "connected",
-      badgeLabel: !dqIntact ? "Down" : staleFeeds > 0 ? "Degraded" : "OK",
-      detail:
-        staleFeeds > 0 ? `${staleFeeds} stale feeds` : dqIntact ? "Hash chain OK" : "Chain broken",
-    },
-    {
-      label: "Models & drift",
-      badgeKind: "risk",
-      badgeValue:
-        modelTechnical > 0 ? "critical" : driftCut > 0 || modelStatistical > 0 ? "warn" : "normal",
-      badgeLabel:
-        modelTechnical > 0 ? "Blocked" : driftCut > 0 || modelStatistical > 0 ? "Degraded" : "OK",
-      detail: `${driftCut} drift cut · ${modelTechnical} tech · ${modelStatistical} stat`,
-    },
-    {
-      label: "Broker",
-      badgeKind: "connectivity",
-      badgeValue: brokerDown ? "offline" : "connected",
-      badgeLabel: brokerDown ? "Down" : "Connected",
-      detail: brokerDown ? "Stream disconnected" : "Connected",
-    },
-    {
-      label: "Backend & breakers",
-      badgeKind: "risk",
-      badgeValue: halted || breakersOpen > 0 || backendErrors > 0 ? "critical" : "normal",
-      badgeLabel: halted || breakersOpen > 0 || backendErrors > 0 ? "Attention" : "OK",
-      detail: halted ? "Halted" : `${breakersOpen} breakers · ${backendErrors} errors`,
-    },
-    {
-      label: "Trading-node heartbeat",
-      badgeKind: "connectivity",
-      badgeValue: node.value,
-      badgeLabel: node.label,
-      detail: node.detail,
-    },
-  ];
-
   return (
     <div className="stack">
-      <SectionCard
-        id="system-readiness"
-        title="Operational readiness"
-        info="Real-time safety gates across broker, market data, kill switch, and risk breakers."
-        tone={safe ? "default" : "warn"}
-        badge={
-          <StatusBadge
-            kind="risk"
-            value={safe ? "normal" : "critical"}
-            label={safe ? "Safe & operational" : "Attention required"}
-            compact
-          />
-        }
-      >
-        <div className="m3-stat-grid">
-          {domains.map((d) => (
-            <div key={d.label} className="m3-sub-card stack-xs">
-              <div className="panel-head">
-                <strong style={{ fontSize: 12.5 }}>{d.label}</strong>
-                <StatusBadge kind={d.badgeKind} value={d.badgeValue} label={d.badgeLabel} compact />
-              </div>
-              <span className="muted" style={{ fontSize: 12 }}>
-                {d.detail}
-              </span>
-            </div>
-          ))}
-        </div>
-      </SectionCard>
-
+      <Readiness detailed />
       <div className="grid-2">
         <SectionCard
           id="system-reliability-probe"

@@ -36,7 +36,7 @@ function overlayOpen(): boolean {
 }
 
 const INPUT = {
-  placeholder: "Search symbols, 18 views, or actions…",
+  placeholder: "Search symbols, views, or actions…",
   "aria-label": "Command palette search",
 };
 const OVERLAY = {
@@ -377,8 +377,8 @@ export function Hotkeys() {
       />
       {armed ? (
         <div className="m3-chord-hint" role="status" aria-live="polite">
-          <strong>Go to:</strong> d Overview · c Command Center · m Markets · p Positions · o Orders
-          · r Risk · t Book · s Settings
+          <strong>Go to:</strong> d Overview · c Decisions · m Markets · p Positions · o Orders · r
+          Risk · t Book · s Settings
         </div>
       ) : null}
     </>

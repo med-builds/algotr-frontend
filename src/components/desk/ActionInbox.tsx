@@ -1,4 +1,4 @@
-import { Button, Icon, Tag } from "@blueprintjs/core";
+import { Button, Callout, Icon } from "@blueprintjs/core";
 import { useMemo } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
@@ -117,10 +117,16 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
     modelsHealth.data,
   ]);
 
-  const backendOffline = automation.isError || status.isError || holdings.isError || ledger.isError;
-  const checking =
-    !backendOffline &&
-    ((automation.isLoading && !automation.data) || (holdings.isLoading && !holdings.data));
+  const sources = [automation, status, cc, impact, holdings, ledger, modelsHealth, limits, drift];
+  const backendOffline = sources.some((source) => source.isError);
+  const checking = sources.some((source) => source.data == null);
+  const incomplete =
+    backendOffline ||
+    checking ||
+    !status.data?.checks?.length ||
+    !cc.data?.evidence ||
+    dayPl == null ||
+    lastEquity == null;
 
   if (items.length === 0) {
     if (backendOffline) {
@@ -130,9 +136,10 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
           role="status"
           aria-label="Attention center status"
         >
-          <StatusBadge kind="connectivity" value="offline" compact />
+          <StatusBadge kind="connectivity" value="unavailable" label="Incomplete" compact />
           <span className="grow">
-            Backend offline — live risk, Shariah, and reconciliation checks are unavailable.
+            Some safety checks are unavailable. Review system health before assuming conditions are
+            clear.
           </span>
           <Button small outlined icon="pulse" onClick={() => navigate("/system")}>
             System health
@@ -140,18 +147,18 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
         </section>
       );
     }
-    if (checking) {
+    if (incomplete) {
       return (
         <section className="action-inbox-clear" role="status" aria-label="Attention center status">
           <Icon icon="time" size={16} aria-hidden="true" />
-          <span>Checking risk, Shariah compliance, and reconciliation…</span>
+          <span>Awaiting complete risk, Shariah and reconciliation information.</span>
         </section>
       );
     }
     return (
       <section className="action-inbox-clear" role="status" aria-label="Attention center status">
-        <StatusBadge kind="risk" value="clear" label="All clear" compact />
-        <span>Risk, Shariah, and reconciliation gates nominal.</span>
+        <StatusBadge kind="risk" value="clear" label="No reported issues" compact />
+        <span>No issues reported by the monitored checks.</span>
       </section>
     );
   }
@@ -161,7 +168,7 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
   return (
     <SectionCard
       id="action-inbox"
-      title="Attention center"
+      title="Needs attention"
       info="Prioritized risk, Shariah, drift, and execution items requiring operator awareness."
       tone={criticalCount > 0 ? "warn" : "default"}
       className="action-inbox"
@@ -173,12 +180,14 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
             label={criticalCount > 0 ? `${criticalCount} critical` : `${items.length} attention`}
             compact
           />
-          <Tag minimal round>
-            {items.length}
-          </Tag>
         </div>
       }
     >
+      {incomplete ? (
+        <Callout compact intent="warning">
+          Some checks are unavailable or still loading. This list may be incomplete.
+        </Callout>
+      ) : null}
       <ul className="action-inbox-list">
         {items.map((item) => {
           const riskBadge = severityToRiskBadge(item.severity);

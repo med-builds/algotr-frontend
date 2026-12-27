@@ -8,6 +8,7 @@ import { useRouteBadges } from "./useRouteBadges";
 import {
   ALL_TAB_ROUTES,
   activeTabForPath,
+  PRIMARY_WORKSPACES,
   rollupWorkspaceBadges,
   WORKSPACES,
   workspaceForPath,
@@ -30,12 +31,11 @@ export const VIEWS: NavItem[] = ALL_TAB_ROUTES.map((tab) => ({
   icon: tab.icon,
   workspaceLabel: tab.workspace.label,
   group:
-    tab.path === "/settings" ? "Settings" : tab.workspace.id === "desk" ? "Desk" : "Operations",
+    tab.path === "/settings" ? "Settings" : tab.workspace.id === "overview" ? "Desk" : "Operations",
 }));
 
 export function routeTitle(pathname: string): string {
-  if (pathname === "/" || pathname === "/dashboard") return "Desk";
-  if (pathname === "/command-center") return "Command Center";
+  if (pathname === "/" || pathname === "/dashboard") return "Overview";
   const workspace = workspaceForPath(pathname);
   const tab = activeTabForPath(workspace, pathname);
   return tab.label || workspace.label;
@@ -58,7 +58,7 @@ export function Sidebar({
   if (phone) {
     return (
       <nav className="m3-bottom-nav" aria-label="Primary navigation">
-        {WORKSPACES.map((workspace) => {
+        {PRIMARY_WORKSPACES.map((workspace) => {
           const active = activeWorkspace.id === workspace.id;
           const badge = workspaceBadges[workspace.id];
           const target = workspace.phoneDefaultPath ?? workspace.defaultPath;
@@ -93,7 +93,7 @@ export function Sidebar({
     );
   }
 
-  const primaryWorkspaces = WORKSPACES.filter((w) => w.id !== "system");
+  const primaryWorkspaces = PRIMARY_WORKSPACES;
   const systemWorkspace = WORKSPACES.find((w) => w.id === "system");
 
   const renderWorkspace = (workspace: (typeof WORKSPACES)[number]) => {
