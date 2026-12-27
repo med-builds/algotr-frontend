@@ -16,7 +16,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { CellKeyDownEvent, ColDef } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { useMemo, useState } from "react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { api, detail, fetchClient } from "../api/client";
 import { invalidateTrading } from "../api/invalidation";
 import {
@@ -27,6 +27,7 @@ import {
   usePositionsQuery,
 } from "../api/queries";
 import { numClass } from "../components/cells";
+import { Disclosure } from "../components/Disclosure";
 import { Th } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { aligned, darkGrid, lightGrid } from "../components/Grid";
@@ -38,6 +39,7 @@ import {
 import { Loadable } from "../components/Loadable";
 import { PageHeader } from "../components/PageHeader";
 import { PortfolioPnlChart } from "../components/portfolio/PortfolioPnlChart";
+import { POSITION_COLUMNS, type Row } from "../components/portfolio/positionModel";
 import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlStream";
 import { SectionCard } from "../components/SectionCard";
 import { StateView } from "../components/StateView";
@@ -56,8 +58,6 @@ import { useDark } from "../shell/theme";
 import { quoteStale } from "../stream/fresh";
 import { useStream } from "../stream/store";
 import { notifySuccess } from "../toaster";
-import { POSITION_COLUMNS, type Row } from "./Dashboard";
-import { Reconciliation } from "./Ledger";
 import { Sizing } from "./Sizing";
 
 type Method = "fifo" | "average" | "specific";
@@ -272,12 +272,12 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
           <section className="m3-sub-card stack-xs" aria-label="Governance decision">
             <div className="panel-head">
               <div className="row">
-                <strong style={{ fontSize: 12.5 }}>Trade governance</strong>
+                <strong style={{ fontSize: 12.5 }}>Recent decision on this symbol</strong>
                 {matchingDecision ? (
                   <StatusBadge kind="decision" value={matchingDecision.action} compact />
                 ) : (
                   <Tag minimal round>
-                    No persisted decision
+                    No recent decision
                   </Tag>
                 )}
               </div>
@@ -301,6 +301,9 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
             </div>
             {matchingDecision ? (
               <div className="stack-xs">
+                <p className="caption muted m-0">
+                  Symbol match only; not evidence that this decision produced the holding.
+                </p>
                 <div className="m3-badge-row num">
                   <span className="muted">{matchingDecision.strategy}</span>
                   <span className="muted">{matchingDecision.as_of}</span>
@@ -546,7 +549,13 @@ function PositionDrawer({ row, onClose }: { row: Detailed | null; onClose: () =>
   );
 }
 
-const ALIGNED = aligned(COLUMNS);
+const ALIGNED = aligned(
+  COLUMNS.filter((column) =>
+    ["symbol", "qty", "value", "unrealized_pl", "gain_pct", "shariah"].includes(
+      String(column.field),
+    ),
+  ),
+);
 
 export function Positions() {
   const dark = useDark();
@@ -564,13 +573,15 @@ export function Positions() {
   const asked = (useLocation().state as { symbol?: string } | null)?.symbol;
   const [chosen, setChosen] = useState<string | null>(asked ?? null);
   const pnlStream = usePortfolioPnlStream({
-    apiPositions: positions.data,
-    apiEquity: account.data?.equity,
+    apiPositions: positions.isError ? undefined : positions.data,
+    apiEquity: account.isError ? undefined : account.data?.equity,
     quotes: stream.quotes,
     loading: positions.isLoading,
   });
   const rows = useMemo<Detailed[]>(() => {
-    const verdicts = new Map((holdings.data ?? []).map((item) => [item.symbol, item.screening]));
+    const verdicts = new Map(
+      (holdings.isError ? [] : (holdings.data ?? [])).map((item) => [item.symbol, item.screening]),
+    );
     const opened = new Map<string, number>();
     for (const lot of ledger.data ?? []) {
       const days = lot.days;
@@ -585,22 +596,22 @@ export function Positions() {
         days: opened.get(row.symbol) ?? null,
       };
     });
-  }, [pnlStream.rows, holdings.data, ledger.data]);
+  }, [pnlStream.rows, holdings.data, holdings.isError, ledger.data]);
   const open = rows.find((row) => row.symbol === chosen) ?? null;
-  const mode = automation.data?.config.mode ?? "off";
+  const mode = automation.isError ? undefined : automation.data?.config.mode;
 
   return (
     <div className="stack">
       <PageHeader
-        title="Positions"
+        title="Holdings"
         glossaryKey="Positions"
         info="Open holdings, live mark-to-market P&L, Shariah compliance posture, and lot-level cost basis."
         badges={
           <>
             <StatusBadge
               kind="mode"
-              value={mode}
-              label={mode === "off" ? "Manual" : mode}
+              value={mode ?? "unknown"}
+              label={mode === "off" ? "Manual" : (mode ?? "Not verified")}
               compact
             />
             <StatusBadge
@@ -610,14 +621,24 @@ export function Positions() {
               compact
             />
             <Tag minimal round className="num">
-              {rows.length} held
+              {positions.isError || !positions.data
+                ? "Holdings not verified"
+                : `${String(rows.length)} held`}
             </Tag>
           </>
         }
         actions={
           !phone ? (
             <BulkClose
-              symbols={selected.length ? selected : chosen ? [chosen] : []}
+              symbols={
+                positions.isError || !positions.data
+                  ? []
+                  : selected.length
+                    ? selected
+                    : chosen
+                      ? [chosen]
+                      : []
+              }
               onDone={() => setSelected([])}
             />
           ) : (
@@ -626,42 +647,26 @@ export function Positions() {
         }
       />
 
-      {phone ? (
-        <Callout intent="primary" icon="mobile-phone" compact>
-          Mobile view is monitoring-first. Bulk position closing and order entry are restricted to
-          desktop viewports.
-        </Callout>
-      ) : null}
-
-      {positions.isLoading && rows.length === 0 ? (
-        <StateView state="loading" rows={3} title="Loading positions" />
-      ) : positions.isError && rows.length === 0 ? (
-        <StateView
-          state="unavailable"
-          title="Positions unavailable"
-          message="Open positions cannot be loaded while the trading API or broker connection is offline."
-          onRetry={() => positions.refetch()}
-        />
-      ) : (
-        <PortfolioPnlChart
-          items={pnlStream.items}
-          summary={pnlStream.summary}
-          intradayPnl={pnlStream.intradayPnl}
-          dark={dark}
-          paused={pnlStream.paused}
-          onTogglePause={pnlStream.togglePause}
-          selectedSymbol={chosen}
-          onSelectSymbol={(symbol) => {
-            setChosen(symbol);
-            focusSymbol(symbol);
-          }}
-        />
-      )}
+      <SectionCard title="Account allocation">
+        <Loadable
+          query={account}
+          isUnavailable={!account.data}
+          unavailable="Account balance unavailable."
+        >
+          {account.data ? (
+            <div className="strip">
+              <Figure label="Account equity" value={money(account.data.equity)} />
+              <Figure label="Cash" value={money(account.data.cash)} />
+              <Figure label="Day P&L" value={signedMoney(account.data.day_pl)} />
+            </div>
+          ) : null}
+        </Loadable>
+      </SectionCard>
 
       <SectionCard id="positions-table" title="Open positions">
         {positions.isLoading && rows.length === 0 ? (
           <StateView state="loading" rows={4} title="Loading holdings table" />
-        ) : positions.isError && rows.length === 0 ? (
+        ) : positions.isError ? (
           <StateView
             state="unavailable"
             message="Holdings table unavailable while broker connection is offline."
@@ -730,7 +735,24 @@ export function Positions() {
         )}
       </SectionCard>
 
-      <Reconciliation />
+      {!positions.isError && positions.data && !account.isError && account.data ? (
+        <Disclosure title="Mark-to-market and performance">
+          <PortfolioPnlChart
+            items={pnlStream.items}
+            summary={pnlStream.summary}
+            intradayPnl={pnlStream.intradayPnl}
+            dark={dark}
+            paused={pnlStream.paused}
+            onTogglePause={pnlStream.togglePause}
+            selectedSymbol={chosen}
+            onSelectSymbol={(symbol) => {
+              setChosen(symbol);
+              focusSymbol(symbol);
+            }}
+          />
+        </Disclosure>
+      ) : null}
+      <Link to="/reconciliation">Review account reconciliation</Link>
       <PositionDrawer row={open} onClose={() => setChosen(null)} />
     </div>
   );

@@ -3,13 +3,17 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ActionInbox } from "../components/desk/ActionInbox";
+import { AutopilotOverview } from "../components/desk/AutopilotOverview";
 import { IntelligenceOverview } from "../components/desk/IntelligenceOverview";
+import { Readiness } from "../components/desk/Readiness";
 import {
   DecisionDetail,
   decisionLifecycleState,
   type Order,
   type TradeDecision,
 } from "../components/intelligence/DecisionDetail";
+import { numericMetrics, ResearchEvidence } from "../components/intelligence/ResearchEvidence";
 import { describeNodeHeartbeat } from "../components/NodeHeartbeat";
 import { TicketContext, type TicketStart } from "../shell/ticket";
 import { CommandCenter } from "../views/CommandCenter";
@@ -169,7 +173,14 @@ interface FetchRequestRecord {
   method: string;
 }
 
-function installApiFetchStub(options?: { decisions?: TradeDecision[]; orders?: Order[] }) {
+function installApiFetchStub(options?: {
+  decisions?: TradeDecision[];
+  orders?: Order[];
+  unavailable?: string[];
+  healthy?: boolean;
+  research?: { benchmarks?: unknown; challengers?: unknown; candidates?: unknown };
+  trace?: import("../api/schema").components["schemas"]["DecisionExecutionTrace"];
+}) {
   const requests: FetchRequestRecord[] = [];
   const decisions = options?.decisions ?? [makeDecision()];
   const orders = options?.orders ?? [
@@ -191,9 +202,47 @@ function installApiFetchStub(options?: { decisions?: TradeDecision[]; orders?: O
 
     const pathname = new URL(url, window.location.origin).pathname;
 
+    if (options?.unavailable?.includes(pathname))
+      return new Response(JSON.stringify({ detail: "Unavailable in test" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" },
+      });
+
+    if (pathname === "/systematic/readiness") {
+      return reply({
+        state: options?.healthy ? "unknown" : "blocked",
+        reasons: [options?.healthy ? "Order authorization is not verified" : "Active risk breaker"],
+        checks: [
+          {
+            name: "Independent breakers",
+            state: options?.healthy ? "clear" : "blocked",
+            detail: "Risk status",
+          },
+          { name: "Model evidence", state: "unknown", detail: "Unavailable" },
+        ],
+        checked_at: "2026-12-20T12:00:00Z",
+        authorization_verified: false,
+      });
+    }
+    if (pathname.startsWith("/intelligence/decisions/") && pathname.endsWith("/trace")) {
+      return reply(options?.trace ?? { decision_id: pathname.split("/")[3], commands: [] });
+    }
+    if (pathname === "/systematic/ai-benchmarks") return reply(options?.research?.benchmarks ?? []);
+    if (pathname === "/systematic/ai-challengers")
+      return reply(options?.research?.challengers ?? []);
+    if (pathname === "/systematic/research-catalog")
+      return reply(options?.research?.candidates ?? []);
+    if (pathname === "/systematic/execution-trace") return reply([]);
     if (pathname === "/systematic/automation") {
       return reply({
-        config: { mode: "paper", engine: "nautilus", max_drawdown: 0.1, paused: [] },
+        config: {
+          mode: "paper",
+          automatic: true,
+          engine: "nautilus",
+          max_drawdown: 0.1,
+          paused: [],
+        },
+        next_run: null,
         halted: null,
         kill_state: "normal",
         book: { drawdown: 0.01 },
@@ -213,7 +262,8 @@ function installApiFetchStub(options?: { decisions?: TradeDecision[]; orders?: O
       return reply({
         benchmark: "SPUS",
         regime: makeDecision().market_regime,
-        active_breaker_count: 1,
+        active_breaker_count: options?.healthy ? 0 : 1,
+        evidence: { halted: false },
         recent_rejection_count: 0,
         recent_drift_count: 0,
         recent_decision_count: decisions.length,
@@ -310,6 +360,9 @@ function installApiFetchStub(options?: { decisions?: TradeDecision[]; orders?: O
     if (pathname === "/ledger/reconciliation") {
       return reply({ ok: true, differences: [] });
     }
+    if (pathname === "/data-quality") return reply({ verified: true, findings: [] });
+    if (pathname === "/models/health" && options?.healthy)
+      return reply([{ subject: "test-model", failure_type: null }]);
     if (pathname === "/drift/status") {
       return reply({ streams: [] });
     }
@@ -407,57 +460,90 @@ describe("IntelligenceOverview & CommandCenter", () => {
     expect(screen.getByText("Markets Route")).toBeInTheDocument();
   });
 
-  it("renders CommandCenter system overview with actual node health, pipeline, attention, and decisions", async () => {
+  it("shows decisions first, defers technical diagnostics, and does not submit orders", async () => {
     const requests = installApiFetchStub();
-
+    const user = userEvent.setup();
     renderWithProviders(
       <Routes>
         <Route path="/command-center" element={<CommandCenter />} />
         <Route path="/system" element={<div>System Route</div>} />
       </Routes>,
     );
-
-    const systemOverview = document.querySelector("#cc-system-overview");
-    expect(systemOverview).toBeInTheDocument();
-    if (!(systemOverview instanceof HTMLElement)) {
-      throw new Error("#cc-system-overview not found");
-    }
-
-    for (const label of [
-      "Trading mode",
-      "Market-data freshness",
-      "Market regime",
-      "Trading-node health",
-      "Broker connectivity",
-      "Active risk breakers",
-      "Shariah governance",
-    ]) {
-      expect(within(systemOverview).getByText(label)).toBeInTheDocument();
-    }
-
-    expect(await within(systemOverview).findAllByText("Node online")).toHaveLength(2);
-    expect(
-      within(systemOverview).getByText(/running · paper · last heartbeat/i),
-    ).toBeInTheDocument();
-    const sysHealthLink = within(systemOverview).getByRole("link", { name: "System Health" });
-    expect(sysHealthLink).toHaveAttribute("href", "/system");
-
-    // 7-stage pipeline
-    const pipelineNav = screen.getByRole("navigation", {
-      name: "7-stage autonomous decision pipeline",
-    });
-    expect(pipelineNav.querySelectorAll(".pipeline-stage")).toHaveLength(7);
-
-    // Prioritized Attention Center
-    expect(await screen.findByText("Attention center")).toBeInTheDocument();
-    expect(screen.getByText("1 active risk breaker")).toBeInTheDocument();
-
-    // Recent trade decisions section & grid data
-    expect(screen.getByText("Recent trade decisions")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Activity", level: 1 })).toBeInTheDocument();
     expect(await screen.findByText("halal-etf-trend")).toBeInTheDocument();
+    expect(screen.getByText("Recent trade decisions")).toBeInTheDocument();
+    expect(screen.queryByText("Needs attention")).not.toBeInTheDocument();
+    expect(screen.queryByText("Alpaca connection & node telemetry")).not.toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Execution and system telemetry" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByText("Node online")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Decision pipeline" }));
+    expect(
+      screen
+        .getByRole("navigation", { name: "7-stage autonomous decision pipeline" })
+        .querySelectorAll(".pipeline-stage"),
+    ).toHaveLength(7);
+    expect(requests.some((r) => r.method === "POST")).toBe(false);
+  });
 
-    // Verify no order submission occurred automatically
-    expect(requests.some((r) => r.method === "POST" && r.url.includes("/orders"))).toBe(false);
+  it("does not report healthy readiness when safety evidence is missing", async () => {
+    installApiFetchStub({
+      healthy: true,
+      unavailable: [
+        "/system/connection",
+        "/data-quality",
+        "/compliance/impact",
+        "/models/health",
+        "/systematic/automation",
+      ],
+    });
+    renderWithProviders(
+      <>
+        <AutopilotOverview />
+        <Readiness detailed />
+        <ActionInbox dayPl={450} lastEquity={99550} />
+      </>,
+    );
+    expect(
+      await screen.findByText("Automation status unavailable. No current mode verified."),
+    ).toBeInTheDocument();
+    const readiness = screen.getByRole("region", { name: "Operational readiness" });
+    expect((await within(readiness).findAllByText("Not verified")).length).toBeGreaterThan(0);
+    expect(
+      await within(readiness).findByText(/Order authorization is not verified by this summary/),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/Some safety checks are unavailable/)).toBeInTheDocument();
+    expect(
+      screen.queryByText("No issues reported by the monitored checks."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps reported risk issues visible even when other evidence is unavailable", async () => {
+    installApiFetchStub({ unavailable: ["/data-quality", "/models/health"] });
+    renderWithProviders(
+      <>
+        <Readiness />
+        <ActionInbox dayPl={450} lastEquity={99550} />
+      </>,
+    );
+    expect(await screen.findByText("1 active risk breaker")).toBeInTheDocument();
+    expect(await screen.findByText(/This list may be incomplete/)).toBeInTheDocument();
+    const readiness = screen.getByRole("region", { name: "Operational readiness" });
+    expect((await within(readiness).findAllByText("Blocked")).length).toBeGreaterThan(0);
+    expect(await within(readiness).findByText("Active risk breaker")).toBeInTheDocument();
+  });
+
+  it("reports only observed clear checks without implying execution authorization", async () => {
+    installApiFetchStub({ healthy: true });
+    renderWithProviders(<Readiness />);
+    const readiness = screen.getByRole("region", { name: "Operational readiness" });
+    expect(await within(readiness).findAllByText("No reported issue")).not.toHaveLength(0);
+    expect(within(readiness).getAllByText("Not verified").length).toBeGreaterThan(0);
+    expect(
+      within(readiness).getByText(/Order authorization is not verified by this summary/),
+    ).toBeInTheDocument();
   });
 
   it("renders separate Risk and Shariah columns in Recent trade decisions with block tooltips", async () => {
@@ -562,7 +648,7 @@ describe("Decision lifecycle & DecisionDetail", () => {
     );
   });
 
-  it("renders Mandate context, Simulated Expected Return Distribution, Risk & Shariah, symbol-matched orders with gap note, and opens ticket on desktop without auto-submitting", async () => {
+  it("renders Mandate context, Simulated Expected Return Distribution, Risk & Shariah, persisted decision trace, and opens ticket on desktop without auto-submitting", async () => {
     stubMatchMedia(false);
     const requests = installApiFetchStub({
       orders: [
@@ -611,22 +697,24 @@ describe("Decision lifecycle & DecisionDetail", () => {
     expect(within(shariahSection).getByText("Allowed")).toBeInTheDocument();
     expect(within(shariahSection).getByText("AAOIFI_21")).toBeInTheDocument();
 
-    // Symbol-matched broker orders cross-reference with explicit non-linked API gap note
-    const ordersSection = screen.getByRole("region", {
-      name: "Evidence and symbol-matched orders",
-    });
+    const ordersSection = screen.getByRole("region", { name: "Evidence and execution" });
     expect(
-      within(ordersSection).getByText(
-        /Recent Broker Orders on SPUS \(symbol-matched; backend does not link order IDs to decision IDs\)/i,
-      ),
+      await within(ordersSection).findByText("No execution commands linked to this decision."),
     ).toBeInTheDocument();
-    expect(await within(ordersSection).findByText("$42.50")).toBeInTheDocument();
-    expect(within(ordersSection).queryByText("market")).not.toBeInTheDocument();
+    expect(within(ordersSection).queryByText("$42.50")).not.toBeInTheDocument();
+    expect(
+      requests.some((r) => r.url.includes(`/intelligence/decisions/${makeDecision().id}/trace`)),
+    ).toBe(true);
 
     // Desktop ticket handoff opens ticket without posting an order
     const ticketBtn = screen.getByRole("button", { name: "Open in ticket" });
     await user.click(ticketBtn);
-    expect(onTicket).toHaveBeenCalledWith({ symbol: "SPUS", side: "buy" });
+    expect(onTicket).toHaveBeenCalledWith({
+      symbol: "SPUS",
+      side: "buy",
+      decisionId: makeDecision().id,
+      route: "direct",
+    });
     expect(requests.some((r) => r.method === "POST")).toBe(false);
   });
 
@@ -643,7 +731,115 @@ describe("Decision lifecycle & DecisionDetail", () => {
     expect(
       screen.getByText(/Order ticket handoff is restricted to desktop viewports/i),
     ).toBeInTheDocument();
-    expect(await screen.findByText(/No recent broker orders matched SPUS/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/No execution commands linked to this decision/i),
+    ).toBeInTheDocument();
     expect(requests.some((r) => r.method === "POST")).toBe(false);
+  });
+});
+
+describe("Backend research and execution evidence", () => {
+  it("does not compare unmatched samples or show failed performance", async () => {
+    const row = {
+      model: "fixture-model",
+      description: "Test fixture",
+      status: "evaluated",
+      latest: { metrics: { sharpe: 0.91 } },
+      trading_eligible: false,
+    };
+    const req = installApiFetchStub({
+      research: {
+        benchmarks: [
+          {
+            comparison_id: "fixture",
+            data_hash: "fixture-hash",
+            configuration: {},
+            results: [row],
+            matched_samples: false,
+            trading_eligible: false,
+          },
+        ],
+        challengers: [
+          {
+            ...row,
+            status: "blocked_data",
+            latest: { error: "Missing point-in-time universe", metrics: { sharpe: 0.91 } },
+          },
+        ],
+      },
+    });
+    renderWithProviders(<ResearchEvidence />);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Samples not verified as matched" }),
+    );
+    expect(screen.getByText(/cannot be fairly compared/)).toBeInTheDocument();
+    expect(screen.getByText("Missing point-in-time universe")).toBeInTheDocument();
+    expect(screen.queryByText("0.91")).not.toBeInTheDocument();
+    expect(req.every((r) => r.method === "GET")).toBe(true);
+    expect(numericMetrics({ good: 0, missing: null, string: "1", bad: Infinity })).toEqual([
+      ["good", 0],
+    ]);
+  });
+
+  it("renders only persisted trace evidence and never queries a preview", async () => {
+    const req = installApiFetchStub({
+      trace: {
+        decision_id: makeDecision().id,
+        commands: [
+          {
+            command: {
+              id: "fixture-command",
+              created: "2026-12-20T12:00:00Z",
+              kind: "submit",
+              payload: {},
+              source: "manual",
+              status: "accepted",
+              attempts: 1,
+              client_order_id: null,
+              result: null,
+              error: null,
+            },
+            events: [{ id: 1, time: "2026-12-20T12:00:00Z", status: "accepted", detail: null }],
+            node_orders: [],
+            fills: [
+              {
+                trade_id: "fixture-fill",
+                client_order_id: "fixture-child",
+                instrument_id: "SPUS",
+                side: "buy",
+                quantity: "1.00",
+                price: "42.50",
+                time: "2026-12-20T12:01:00Z",
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<DecisionDetail decision={makeDecision()} />);
+    await user.click(await screen.findByRole("button", { name: "submit · accepted" }));
+    expect(screen.getByText("fixture-child")).toBeInTheDocument();
+    expect(screen.getByText("42.50")).toBeInTheDocument();
+    expect(req.every((r) => r.method === "GET")).toBe(true);
+    const before = req.filter((r) => r.url.endsWith("/trace")).length;
+    const onTicket = vi.fn();
+    cleanup();
+    renderWithProviders(<DecisionDetail decision={makeDecision()} isPreview />, { onTicket });
+    expect(
+      screen.getByText(/Preview only. No persisted decision execution trace/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open in ticket" }));
+    expect(onTicket).toHaveBeenCalledWith({ symbol: "SPUS", side: "buy" });
+    expect(req.filter((r) => r.url.endsWith("/trace")).length).toBe(before);
+  });
+
+  it("shows readiness failures as unavailable, not as verified evidence", async () => {
+    const req = installApiFetchStub({ unavailable: ["/systematic/readiness"] });
+    renderWithProviders(<Readiness />);
+    expect(await screen.findByText("Not verified")).toBeInTheDocument();
+    expect(screen.queryByText("No reported issue")).not.toBeInTheDocument();
+    expect(req.every((r) => r.method === "GET")).toBe(true);
   });
 });

@@ -7,6 +7,8 @@ export type GetPath = {
 
 /** Lightweight invalidation for non-fill order status transitions (new, accepted, canceled, rejected). */
 export const ORDER_LIFECYCLE_PATHS: readonly GetPath[] = [
+  "/intelligence/decisions/{decision_id}/trace",
+  "/systematic/execution-trace",
   "/orders",
   "/orders/algo",
   "/orders/iceberg",
@@ -15,6 +17,9 @@ export const ORDER_LIFECYCLE_PATHS: readonly GetPath[] = [
 
 /** Full portfolio/ledger invalidation for fills and manual order/position mutations. */
 export const TRADING_PATHS: readonly GetPath[] = [
+  "/intelligence/decisions/{decision_id}/trace",
+  "/systematic/execution-trace",
+  "/systematic/readiness",
   "/orders",
   "/orders/algo",
   "/orders/iceberg",
@@ -29,6 +34,7 @@ export const TRADING_PATHS: readonly GetPath[] = [
 ];
 
 export const AUTOMATION_PATHS: readonly GetPath[] = [
+  "/systematic/readiness",
   "/systematic/automation",
   "/systematic/overview",
   "/lifecycle",
@@ -78,6 +84,7 @@ export const SCANNER_PATHS: readonly GetPath[] = [
 ];
 
 export const COMPLIANCE_PATHS: readonly GetPath[] = [
+  "/systematic/readiness",
   "/compliance/holdings",
   "/compliance/universe",
   "/compliance/impact",
@@ -91,6 +98,8 @@ export const COMPLIANCE_PATHS: readonly GetPath[] = [
 ];
 
 export const INTELLIGENCE_PATHS: readonly GetPath[] = [
+  "/intelligence/decisions/{decision_id}/trace",
+  "/systematic/readiness",
   "/intelligence/command-center",
   "/intelligence/decisions",
   "/intelligence/evidence",

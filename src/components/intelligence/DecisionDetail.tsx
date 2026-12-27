@@ -20,13 +20,12 @@ import { api, detail } from "../../api/client";
 import { invalidateIntelligence } from "../../api/invalidation";
 import {
   useAccountQuery,
-  useOpenOrdersQuery,
   usePortfoliosQuery,
   usePositionsQuery,
   useStrategyCatalogQuery,
 } from "../../api/queries";
 import type { components } from "../../api/schema";
-import { money, percent, signedPercent, time } from "../../format";
+import { money, percent, signedPercent } from "../../format";
 import { normalizeSymbol } from "../../forms/validation";
 import { usePhone } from "../../shell/mobile";
 import { useTicket } from "../../shell/ticket";
@@ -34,6 +33,7 @@ import { notifySuccess } from "../../toaster";
 import { Th } from "../Explained";
 import { Figure } from "../Figure";
 import { StatusBadge } from "../StatusBadge";
+import { DecisionExecutionEvidence } from "./ExecutionTrace";
 
 export type TradeDecision = components["schemas"]["TradeDecision"];
 export type RegimeSnapshot = components["schemas"]["RegimeSnapshot"];
@@ -80,24 +80,6 @@ const SHARIAH_STANDARDS: { value: ShariahStandard; label: string }[] = [
   { value: "MSCI_ISLAMIC", label: "MSCI Islamic" },
 ];
 
-const WORKING_ORDER_STATUSES = new Set([
-  "new",
-  "accepted",
-  "pending_new",
-  "partially_filled",
-  "held",
-  "pending_replace",
-]);
-
-function orderLifecycleValue(status: string): string {
-  const norm = status.toLowerCase();
-  if (norm === "filled") return "filled";
-  if (norm === "partially_filled") return "partially_filled";
-  if (WORKING_ORDER_STATUSES.has(norm)) return "submitted";
-  if (norm === "rejected" || norm === "canceled" || norm === "expired") return "rejected";
-  return norm;
-}
-
 export function RegimeProbBar({ regime }: { regime: RegimeSnapshot }) {
   const entries = Object.entries(regime.probabilities).sort((a, b) => b[1] - a[1]);
   const colorFor = (key: string) => {
@@ -135,7 +117,7 @@ export function RegimeProbBar({ regime }: { regime: RegimeSnapshot }) {
  * Reusable inspector for any persisted or on-demand `TradeDecision` record.
  * Surfaces lifecycle state, mandate context, regime, supporting signals, outcome distribution,
  * marginal portfolio impact, independent risk supervisor verdict, point-in-time Shariah verdict,
- * evidence citations, and unlinked symbol-matched broker orders.
+ * evidence citations, and persisted execution evidence.
  */
 export function DecisionDetail({
   decision,
@@ -153,7 +135,6 @@ export function DecisionDetail({
   const openTicket = useTicket();
   const phone = usePhone();
   const account = useAccountQuery();
-  const orders = useOpenOrdersQuery();
 
   const meta = decisionActionMeta(decision.action);
   const lifecycle = decisionLifecycleState(decision, { isPreview });
@@ -165,19 +146,11 @@ export function DecisionDetail({
   const singleBreaches = Object.entries(impact.single_name_breaches);
   const sectorBreaches = Object.entries(impact.sector_breaches);
 
-  const accountEquity = account.data?.equity;
+  const accountEquity = account.isError ? undefined : account.data?.equity;
   const estimatedSizeUsd =
     accountEquity != null && Number.isFinite(accountEquity) && accountEquity > 0
       ? accountEquity * decision.proposed_weight
       : null;
-
-  const matchedOrders = useMemo(
-    () =>
-      (orders.data ?? [])
-        .filter((order) => order.symbol.toUpperCase() === decision.instrument.toUpperCase())
-        .slice(0, 6),
-    [orders.data, decision.instrument],
-  );
 
   return (
     <div className="stack">
@@ -204,7 +177,13 @@ export function DecisionDetail({
               title="Opens the manual Order Ticket for review; does not auto-submit."
               onClick={() => {
                 onAfterTicket?.();
-                openTicket({ symbol: decision.instrument, side: "buy" });
+                openTicket({
+                  symbol: decision.instrument,
+                  side: "buy",
+                  ...(!isPreview && lifecycle === "authorized"
+                    ? { decisionId: decision.id, route: "direct" }
+                    : {}),
+                });
               }}
             >
               Open in ticket
@@ -460,7 +439,7 @@ export function DecisionDetail({
         )}
       </section>
 
-      <section className="m3-sub-card stack-xs" aria-label="Evidence and symbol-matched orders">
+      <section className="m3-sub-card stack-xs" aria-label="Evidence and execution">
         {decision.evidence_refs.length > 0 ? (
           <div className="stack-xs">
             <span className="figure-label">Evidence references</span>
@@ -475,58 +454,12 @@ export function DecisionDetail({
         ) : null}
 
         <div className="m3-rail-divider stack-xs">
-          <div className="panel-head">
-            <h3 className="panel-title m-0">
-              Recent Broker Orders on {decision.instrument} (symbol-matched; backend does not link
-              order IDs to decision IDs)
-            </h3>
-          </div>
-          {orders.isLoading ? (
-            <p className="muted caption m-0">Loading broker orders for {decision.instrument}…</p>
-          ) : orders.isError ? (
+          {isPreview ? (
             <p className="muted caption m-0">
-              Broker order cross-reference unavailable while offline.
-            </p>
-          ) : matchedOrders.length === 0 ? (
-            <p className="muted caption m-0">
-              No recent broker orders matched {decision.instrument}. Decision evaluation never
-              submits orders automatically.
+              Preview only. No persisted decision execution trace.
             </p>
           ) : (
-            <HTMLTable compact striped className="table-full num">
-              <thead>
-                <tr>
-                  <Th>Time</Th>
-                  <Th>Side</Th>
-                  <Th>Type</Th>
-                  <Th>Status</Th>
-                  <Th className="right">Qty</Th>
-                  <Th className="right">Filled</Th>
-                  <Th className="right">Avg price</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {matchedOrders.map((order) => (
-                  <tr key={order.id}>
-                    <td>{order.submitted_at ? time(order.submitted_at) : "—"}</td>
-                    <td>{order.side.toUpperCase()}</td>
-                    <td>{order.type}</td>
-                    <td>
-                      <StatusBadge
-                        kind="decision"
-                        value={orderLifecycleValue(order.status)}
-                        compact
-                      />
-                    </td>
-                    <td className="right">{order.qty ?? "—"}</td>
-                    <td className="right">{order.filled_qty}</td>
-                    <td className="right">
-                      {order.filled_avg_price != null ? money(order.filled_avg_price) : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </HTMLTable>
+            <DecisionExecutionEvidence decisionId={decision.id} />
           )}
         </div>
       </section>

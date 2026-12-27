@@ -11,7 +11,8 @@ pnpm install
 pnpm dev      # local dev server (proxies API + /stream to localhost:8000)
 pnpm types    # regenerate src/api/schema.d.ts from backend OpenAPI JSON
 pnpm check    # Biome lint/format, TypeScript typecheck, and Vitest suite
-pnpm build    # production build into dist/
+pnpm build    # production build + Vite manifest into dist/
+pnpm check:bundle # initial Overview JavaScript size budget
 ```
 
 Open `http://localhost:5173/ui/`; the development server also redirects `/` and
@@ -29,15 +30,20 @@ Center uses the backend's 24-hour rejection window and displays missing
 compliance verdicts with their supplied rationale rather than calling them
 failed screens.
 
-## Workspaces (5 workspaces, 17 routes)
+## Workspaces
+
+Five primary destinations, with System and Settings kept as secondary diagnostics. Existing routes and keyboard shortcuts remain valid.
 
 | Workspace | Routes | Purpose |
 | --- | --- | --- |
-| **Desk** | `/` (`/dashboard`, `/command-center`) | Autonomous system status, 5-stage decision pipeline, actionable inbox, and inspectable `TradeDecision` history |
-| **Trade** | `/positions`, `/orders`, `/blotter`, `/markets`, `/book` | Market regime, reliability scoring, opportunity scanner, cross-market & event studies, charts, execution |
-| **Strategies** | `/strategies`, `/automation`, `/signals`, `/backtesting`, `/research` | Research Factory, Digital Market Lab, Strategy DNA & Capacity, Graveyard, Deterministic Replay, AI Roles, Signals & Counterfactuals |
-| **Safety** | `/risk`, `/compliance`, `/reconciliation`, `/audit` | Digital Twin, EVT tail risk, Knowledge Graph, Portfolio Mandates (policy profiles), Shariah governance (AAOIFI 21 / DJIM / S&P / MSCI), purification, audit log |
-| **System** | `/system`, `/settings` | Operational readiness fault attribution, data quality hash chain, reliability probe, density/theme preferences |
+| **Overview** | `/` (`/dashboard`) | Autopilot, attention required, account performance, observed readiness; portfolio detail and journal on demand |
+| **Portfolio** | `/positions`, `/markets`, `/book` | Holdings, market research and specialist order book |
+| **Activity** | `/command-center` (`/activity`), `/orders`, `/blotter`, `/audit` | Persisted decisions, evidence, orders, fills and audit history; pipeline and execution telemetry on demand |
+| **Research** | `/research`, `/strategies`, `/automation`, `/signals`, `/backtesting` | Research experiments, models, strategy lifecycle and testing |
+| **Safety** | `/risk`, `/compliance`, `/reconciliation` | Risk, mandates, Shariah governance, purification and reconciliation |
+| **System (secondary)** | `/system`, `/settings` | Detailed operational readiness, technical diagnostics and preferences |
+
+The shared readiness summary is read-only and reports observed checks, not authorization to trade. Missing data and failed requests remain unverified; reported issues remain visible. The global kill switch and mobile mutation guard are unchanged. Manual order entry remains available in Orders and the desktop command palette.
 
 See [docs/INTEGRATION_BLUEPRINT.md](docs/INTEGRATION_BLUEPRINT.md) for the full endpoint mapping, persistence vs on-demand boundaries, and mobile read-only safety matrix.
 
@@ -51,7 +57,7 @@ This repo ships its own Docker image (`Dockerfile` + `nginx.conf.template`): ngi
 
 ## Stack
 
-React 19, Vite 8, TypeScript 5.9, React Router 8, TanStack Query 5, BlueprintJS v6 (M3 token bridge), AG Grid 36, ECharts, Lightweight Charts, KLineCharts, Recharts, D3, `openapi-fetch` + `openapi-react-query` strictly typed against `src/api/schema.d.ts` (**159** backend OpenAPI paths), Biome, and Vitest.
+React 19, Vite 8, TypeScript 5.9, React Router 8, TanStack Query 5, BlueprintJS v6 (M3 token bridge), AG Grid 36, ECharts, Lightweight Charts, KLineCharts, Recharts, D3, `openapi-fetch` + `openapi-react-query` strictly typed against `src/api/schema.d.ts` (**166** backend OpenAPI paths), Biome, and Vitest.
 
 ## Layout
 
@@ -66,3 +72,29 @@ React 19, Vite 8, TypeScript 5.9, React Router 8, TanStack Query 5, BlueprintJS 
 | `src/views/` | workspace screens wired to typed backend contracts |
 | `src/shell/` | adaptive shell, M3 theme palette, density metrics, Command Palette (`Ctrl+K`), hotkeys, mobile safety guard, badges |
 | `src/stream/` | live price streaming store |
+
+## Paper-environment verification
+
+The read-only authenticated smoke test is opt-in and does not create, cancel or
+modify orders. Use an HTTPS origin (or a local authenticated tunnel), and set
+credentials through your environment/secret manager, never in source or command
+history.
+
+- Set `ALGOTR_PAPER_URL` to the paper terminal/API origin.
+- Set either `ALGOTR_API_TOKEN` or both `ALGOTR_BASIC_USER` and
+  `ALGOTR_BASIC_PASSWORD`.
+- Run `pnpm smoke:paper`.
+
+The script requires an unauthenticated denial, confirms `account.paper === true`
+before querying other endpoints, and validates the read-only account, positions,
+strategy catalog, automation, risk, backtests, benchmarks, execution traces,
+decisions and readiness contracts. It prints only paths and pass/fail status.
+This is an API smoke check, not evidence of broker fills, trading authorization,
+or complete browser E2E coverage. Missing datasets and empty benchmark results
+are not performance evidence. The default Oracle Caddy deployment is HTTP-only;
+use a trusted TLS endpoint or local SSH tunnel for credentials.
+
+The build's initial Overview JS budget includes all statically imported chunks
+of the app entry and lazy Overview route. It excludes optional charts, tables,
+and other routes not required for first render. Run `pnpm check:bundle` after
+building to catch regressions.

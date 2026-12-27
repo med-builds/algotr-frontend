@@ -35,6 +35,7 @@ export function useRouteBadges(): Record<string, BadgeState> {
   const badges: Record<string, BadgeState> = {};
 
   if (automation.data?.halted) {
+    badges["/"] = { text: "halted", intent: "danger" };
     badges["/command-center"] = { text: "halted", intent: "danger" };
   } else if ((cc.data?.recent_rejection_count ?? 0) > 0) {
     badges["/command-center"] = {

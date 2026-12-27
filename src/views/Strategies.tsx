@@ -1,4 +1,4 @@
-import { Button, Callout, Dialog, DialogBody, DialogFooter, Icon } from "@blueprintjs/core";
+import { Button, Callout, Dialog, DialogBody, DialogFooter, Icon, Switch } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
@@ -11,6 +11,7 @@ import { AutopilotStrip } from "../components/AutopilotStrip";
 import { Chart } from "../components/Chart";
 import { ChartCard } from "../components/ChartCard";
 import { numClass, percentCell, timeCell, toneClass } from "../components/cells";
+import { Disclosure } from "../components/Disclosure";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
@@ -32,7 +33,13 @@ type Config = components["schemas"]["AutomationConfig"];
 export function standing(item: Item, config: Config | undefined): string {
   if (config?.paused?.includes(item.spec.name)) return "Paused";
   if (item.active)
-    return config?.mode === "paper" ? "Paper" : config?.mode === "dry-run" ? "Dry run" : "Selected";
+    return config?.mode === "paper"
+      ? "Paper"
+      : config?.mode === "dry-run"
+        ? "Dry run"
+        : config?.mode === "off"
+          ? "Selected"
+          : "Mode unverified";
   if (!item.research) return "No data";
   if (item.streak > 0) return `Passing ${item.streak} of 10 days`;
   return "Failed checks";
@@ -100,8 +107,10 @@ export function Strategies() {
   const navigate = useNavigate();
   const dark = useDark();
   const phone = usePhone();
-  const config = overview.data?.status.config;
-  const rows: Row[] = (overview.data?.strategies ?? []).map((item) => ({
+  const [showMetrics, setShowMetrics] = useState(false);
+  const data = overview.isError ? undefined : overview.data;
+  const config = data?.status.config;
+  const rows: Row[] = (data?.strategies ?? []).map((item) => ({
     name: item.spec.name,
     title: item.spec.title,
     type: "Rule",
@@ -109,19 +118,25 @@ export function Strategies() {
     sharpe: item.research?.metrics.sharpe ?? null,
     cagr: item.research?.metrics.cagr ?? null,
     drawdown: item.research?.metrics.max_drawdown ?? null,
-    checks: item.research
+    checks: item.research?.checks.length
       ? `${item.research.checks.filter((c) => c.passed).length} of ${item.research.checks.length}`
-      : "",
+      : "Unverified",
   }));
-  if (overview.data) {
+  if (data) {
     rows.push({
       name: "ai-ensemble",
       title: "Agent ensemble (PPO, SAC, A2C)",
       type: "Reinforcement learning",
-      status: overview.data.ensemble_active
-        ? "Paper"
-        : overview.data.ensemble_streak > 0
-          ? `Passing ${overview.data.ensemble_streak} of 10 days`
+      status: data.ensemble_active
+        ? config?.mode === "paper"
+          ? "Paper"
+          : config?.mode === "dry-run"
+            ? "Dry run"
+            : config?.mode === "off"
+              ? "Selected"
+              : "Mode unverified"
+        : data.ensemble_streak > 0
+          ? `Passing ${data.ensemble_streak} of 10 days`
           : "Failed checks",
       sharpe: null,
       cagr: null,
@@ -130,26 +145,21 @@ export function Strategies() {
     });
   }
 
-  const mode = config?.mode ?? "off";
+  const mode = config?.mode ?? "unknown";
 
   return (
     <div className="stack">
       <PageHeader
         title="Strategies"
         glossaryKey="Strategies"
-        info="Saved versions progress from research to shadow, canary, and live approval in Automation."
+        info="Review strategy status and research evidence. Lifecycle gates and approvals are tracked in Automation."
         badges={
           <>
             <StatusBadge kind="mode" value={mode} compact />
             <StatusBadge kind="dataNature" value="historical" label="Backtest metrics" compact />
           </>
         }
-        actions={
-          <>
-            <LibraryBar />
-            <RunNow />
-          </>
-        }
+        actions={<LibraryBar />}
       />
       {phone ? (
         <Callout intent="primary" icon="mobile-phone" compact>
@@ -160,6 +170,14 @@ export function Strategies() {
       <AutopilotStrip />
       <SectionCard
         title="Strategy catalog"
+        actions={
+          <Switch
+            className="m-0"
+            label="Historical metrics"
+            checked={showMetrics}
+            onChange={() => setShowMetrics((v) => !v)}
+          />
+        }
         badge={<StatusBadge kind="dataNature" value="historical" compact />}
       >
         <Loadable
@@ -172,7 +190,11 @@ export function Strategies() {
         >
           <Grid
             rows={rows}
-            columns={COLUMNS}
+            columns={
+              showMetrics
+                ? COLUMNS
+                : COLUMNS.filter((col) => !["sharpe", "cagr", "drawdown"].includes(col.field ?? ""))
+            }
             rowId={(row) => row.name}
             onRow={(row) =>
               navigate(row.name === "ai-ensemble" ? "/signals" : `/strategies/${row.name}`)
@@ -183,8 +205,17 @@ export function Strategies() {
           />
         </Loadable>
       </SectionCard>
-      <Archived />
-      <Promotion />
+      {!phone ? (
+        <Disclosure title="Manual automation controls">
+          <RunNow />
+        </Disclosure>
+      ) : null}
+      <Disclosure title="Archived strategies">
+        <Archived />
+      </Disclosure>
+      <Disclosure title="Model promotion">
+        <Promotion />
+      </Disclosure>
     </div>
   );
 }
@@ -413,8 +444,9 @@ export function StrategyDetail() {
     params: { path: { name: name as never } },
   });
   const check = api.useMutation("post", "/systematic/validate/{name}");
-  const item = overview.data?.strategies.find((found) => found.spec.name === name);
-  const config = overview.data?.status.config;
+  const data = overview.isError ? undefined : overview.data;
+  const item = data?.strategies.find((found) => found.spec.name === name);
+  const config = data?.status.config;
 
   const parameterRows = useMemo(() => {
     if (!item) return [];
@@ -475,7 +507,7 @@ export function StrategyDetail() {
     );
 
   const research = item.research;
-  const record = stats.data?.stats;
+  const record = stats.isError ? undefined : stats.data?.stats;
   const growth = research?.growth ?? [];
   const colors = themePalette(dark);
   const standingLabel = standing(item, config);
@@ -499,7 +531,9 @@ export function StrategyDetail() {
                       ? "elevated"
                       : standingLabel === "Failed checks"
                         ? "critical"
-                        : "normal"
+                        : standingLabel.startsWith("Passing")
+                          ? "normal"
+                          : "unknown"
               }
               label={standingLabel}
               compact
@@ -518,74 +552,87 @@ export function StrategyDetail() {
       <section className="panel strip" aria-label="Key performance metrics">
         <Figure lead label="CAGR" value={percent(research?.metrics.cagr)} />
         <Figure label="Sharpe" value={research?.metrics.sharpe.toFixed(2) ?? "—"} />
-        <Figure label="Sortino" value={record?.sortino?.toFixed(2) ?? "—"} />
-        <Figure label="Calmar" value={record?.calmar?.toFixed(2) ?? "—"} />
         <Figure label="Max drawdown" value={percent(research?.metrics.max_drawdown)} />
-        <Figure label="Win rate" value={percent(record?.win_rate)} />
-        <Figure label="Profit factor" value={record?.profit_factor?.toFixed(2) ?? "—"} />
-        <Figure
-          label="Average holding"
-          value={record?.average_days == null ? "—" : `${record.average_days.toFixed(0)} days`}
-        />
-        <Figure label="Capital now" value={money(stats.data?.capital)} />
       </section>
+      <Disclosure title="Additional performance metrics">
+        <div className="strip">
+          <Figure label="Sortino" value={record?.sortino?.toFixed(2) ?? "—"} />
+          <Figure label="Calmar" value={record?.calmar?.toFixed(2) ?? "—"} />
+          <Figure label="Win rate" value={percent(record?.win_rate)} />
+          <Figure label="Profit factor" value={record?.profit_factor?.toFixed(2) ?? "—"} />
+          <Figure
+            label="Average holding"
+            value={record?.average_days == null ? "—" : `${record.average_days.toFixed(0)} days`}
+          />
+          <Figure
+            label="Capital now"
+            value={money(stats.isError ? undefined : stats.data?.capital)}
+          />
+        </div>
+      </Disclosure>
 
-      <Tracking name={name} />
+      <SectionCard title="Checks">
+        {!research?.checks.length ? (
+          <p className="muted m-0">No research checks recorded.</p>
+        ) : null}
+        {research?.checks.map((found) => (
+          <div key={found.name} className="inline-actions">
+            <Icon
+              icon={found.passed ? "tick" : "cross"}
+              size={14}
+              className={found.passed ? "status-icon-gain" : "status-icon-loss"}
+            />
+            <span>{found.name}</span>
+          </div>
+        ))}
+        {research?.evidence ? (
+          <p className="muted m-0">
+            On {research.evidence.name}: Sharpe {research.evidence.metrics.sharpe.toFixed(2)}{" "}
+            against {research.evidence.benchmark.sharpe.toFixed(2)}, p{" "}
+            {percent(research.evidence.sharpe_p)}.
+          </p>
+        ) : null}
+      </SectionCard>
 
-      <ChartCard
-        title="Growth of $10,000 against buy and hold"
-        subtitle={research ? `${day(research.start)} to ${day(research.end)}` : undefined}
-        dataNature="historical"
-        asOf={research ? day(research.end) : undefined}
-      >
-        <Chart
-          label="Strategy against buy and hold"
-          height={280}
-          option={{
-            tooltip: { trigger: "axis" },
-            legend: { top: 0, right: 0 },
-            xAxis: { type: "time" },
-            yAxis: { type: "value", scale: true, name: "Equity ($)" },
-            series: [
-              {
-                type: "line",
-                name: "Strategy",
-                symbol: "none",
-                color: colors.accent,
-                data: growth.map((p) => [p.time, p.strategy]),
-              },
-              {
-                type: "line",
-                name: "Buy and hold",
-                symbol: "none",
-                color: colors.muted,
-                data: growth.map((p) => [p.time, p.benchmark]),
-              },
-            ],
-          }}
-        />
-      </ChartCard>
+      {growth.length > 0 ? (
+        <ChartCard
+          title="Growth of $10,000 against buy and hold"
+          subtitle={research ? `${day(research.start)} to ${day(research.end)}` : undefined}
+          dataNature="historical"
+          asOf={research ? day(research.end) : undefined}
+        >
+          <Chart
+            label="Strategy against buy and hold"
+            height={280}
+            option={{
+              tooltip: { trigger: "axis" },
+              legend: { top: 0, right: 0 },
+              xAxis: { type: "time" },
+              yAxis: { type: "value", scale: true, name: "Equity ($)" },
+              series: [
+                {
+                  type: "line",
+                  name: "Strategy",
+                  symbol: "none",
+                  color: colors.accent,
+                  data: growth.map((p) => [p.time, p.strategy]),
+                },
+                {
+                  type: "line",
+                  name: "Buy and hold",
+                  symbol: "none",
+                  color: colors.muted,
+                  data: growth.map((p) => [p.time, p.benchmark]),
+                },
+              ],
+            }}
+          />
+        </ChartCard>
+      ) : (
+        <Callout compact>No historical growth series available.</Callout>
+      )}
 
-      <div className="grid-2">
-        <SectionCard title="Checks">
-          {research?.checks.map((found) => (
-            <div key={found.name} className="inline-actions">
-              <Icon
-                icon={found.passed ? "tick" : "cross"}
-                size={14}
-                className={found.passed ? "status-icon-gain" : "status-icon-loss"}
-              />
-              <span>{found.name}</span>
-            </div>
-          ))}
-          {research?.evidence ? (
-            <p className="muted m-0">
-              On {research.evidence.name}: Sharpe {research.evidence.metrics.sharpe.toFixed(2)}{" "}
-              against {research.evidence.benchmark.sharpe.toFixed(2)}, p{" "}
-              {percent(research.evidence.sharpe_p)}.
-            </p>
-          ) : null}
-        </SectionCard>
+      <Disclosure title="Parameters and version history">
         <SectionCard title="Parameters of the current version">
           <Grid
             rows={parameterRows}
@@ -595,61 +642,68 @@ export function StrategyDetail() {
             ariaLabel="Strategy parameters"
           />
         </SectionCard>
-      </div>
+        <VersionHistory name={name} />
+      </Disclosure>
+      <Disclosure title="Lifecycle tracking">
+        <Tracking name={name} />
+      </Disclosure>
+      <Disclosure title="Research diagnostics">
+        <StrategyIntelligenceSummary name={name} />
+      </Disclosure>
 
-      <VersionHistory name={name} />
-      <StrategyIntelligenceSummary name={name} />
-
-      <SectionCard
-        title="Recent signals"
-        badge={<StatusBadge kind="dataNature" value="historical" compact />}
-      >
-        <Loadable
-          query={stats}
-          rows={3}
-          isEmpty={(stats.data?.signals ?? []).length === 0}
-          empty="No signals recorded yet"
-          emptyIcon="pulse"
-        >
-          <Grid
-            rows={(stats.data?.signals ?? []).slice(0, 15)}
-            columns={signalCols}
-            rowId={(row) => row.time}
-            dark={dark}
-            ariaLabel="Recent strategy signals"
-          />
-        </Loadable>
-      </SectionCard>
-
-      {item.spec.signal === "sma" ? (
+      <Disclosure title="Recent signals">
         <SectionCard
-          title="Event-driven check"
-          onDemand
-          badge={<StatusBadge kind="dataNature" value="simulated" compact />}
+          title="Signal history"
+          badge={<StatusBadge kind="dataNature" value="historical" compact />}
         >
-          {!phone ? (
-            <div>
-              <Button
-                icon="play"
-                loading={check.isPending}
-                onClick={() => check.mutate({ params: { path: { name: name as never } } })}
-              >
-                Run in Nautilus
-              </Button>
-            </div>
-          ) : (
-            <p className="muted caption m-0">Nautilus event-driven validation runs on desktop.</p>
-          )}
-          {check.data ? (
-            <p className="num m-0">
-              CAGR {percent(check.data.event.cagr)} event-driven against{" "}
-              {percent(check.data.vector.cagr)} vectorised · gap{" "}
-              {signedPercent(check.data.cagr_gap)} a year · {check.data.orders} orders ·{" "}
-              {money(check.data.commissions)} fees
-            </p>
-          ) : null}
-          {check.error ? <Callout intent="danger">{detail(check.error)}</Callout> : null}
+          <Loadable
+            query={stats}
+            rows={3}
+            isEmpty={(stats.data?.signals ?? []).length === 0}
+            empty="No signals recorded yet"
+            emptyIcon="pulse"
+          >
+            <Grid
+              rows={(stats.data?.signals ?? []).slice(0, 15)}
+              columns={signalCols}
+              rowId={(row) => row.time}
+              dark={dark}
+              ariaLabel="Recent strategy signals"
+            />
+          </Loadable>
         </SectionCard>
+      </Disclosure>
+      {item.spec.signal === "sma" ? (
+        <Disclosure title="Nautilus event-driven diagnostic">
+          <SectionCard
+            title="Event-driven check"
+            onDemand
+            badge={<StatusBadge kind="dataNature" value="simulated" compact />}
+          >
+            {!phone ? (
+              <div>
+                <Button
+                  icon="play"
+                  loading={check.isPending}
+                  onClick={() => check.mutate({ params: { path: { name: name as never } } })}
+                >
+                  Run historical diagnostic
+                </Button>
+              </div>
+            ) : (
+              <p className="muted caption m-0">Nautilus event-driven validation runs on desktop.</p>
+            )}
+            {check.data ? (
+              <p className="num m-0">
+                CAGR {percent(check.data.event.cagr)} event-driven against{" "}
+                {percent(check.data.vector.cagr)} vectorised · gap{" "}
+                {signedPercent(check.data.cagr_gap)} a year · {check.data.orders} orders ·{" "}
+                {money(check.data.commissions)} fees
+              </p>
+            ) : null}
+            {check.error ? <Callout intent="danger">{detail(check.error)}</Callout> : null}
+          </SectionCard>
+        </Disclosure>
       ) : null}
     </div>
   );
@@ -668,11 +722,12 @@ function RunNow() {
       notifySuccess("Autopilot run completed");
     },
   });
-  const mode = automation.data?.config.mode ?? "off";
+  const mode = automation.isError ? "unknown" : (automation.data?.config.mode ?? "unknown");
+  const canRun = mode === "paper" || mode === "dry-run";
   if (phone) return null;
   return (
     <>
-      <Button small icon="play" disabled={mode === "off"} onClick={() => setAsked(true)}>
+      <Button small icon="play" disabled={!canRun} onClick={() => setAsked(true)}>
         Run now
       </Button>
       <Dialog isOpen={asked} onClose={() => setAsked(false)} title="Run the autopilot now">
@@ -693,7 +748,12 @@ function RunNow() {
           actions={
             <>
               <Button onClick={() => setAsked(false)}>Cancel</Button>
-              <Button intent="primary" loading={run.isPending} onClick={() => run.mutate({})}>
+              <Button
+                intent="primary"
+                disabled={!canRun}
+                loading={run.isPending}
+                onClick={() => run.mutate({})}
+              >
                 Run
               </Button>
             </>

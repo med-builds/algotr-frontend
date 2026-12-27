@@ -1,13 +1,4 @@
-import {
-  Button,
-  ButtonGroup,
-  Menu,
-  MenuDivider,
-  MenuItem,
-  PopoverNext,
-  Switch,
-  Tag,
-} from "@blueprintjs/core";
+import { Button, ButtonGroup, PopoverNext, Switch } from "@blueprintjs/core";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Alerts } from "./Alerts";
@@ -26,13 +17,7 @@ import {
   type Zone,
 } from "./prefs";
 import { type Theme, useThemeControl } from "./theme";
-import { useRouteBadges } from "./useRouteBadges";
-import {
-  activeTabForPath,
-  rollupWorkspaceBadges,
-  WORKSPACES,
-  workspaceForPath,
-} from "./workspaces";
+import { activeTabForPath, workspaceForPath } from "./workspaces";
 
 interface Props {
   theme?: Theme;
@@ -57,10 +42,7 @@ export function TopBar({ theme: propTheme, onOpenCopilot }: Props) {
   const zone = useTimezone();
   const osReducedMotion = prefersOsReducedMotion();
   const [prefsOpen, setPrefsOpen] = useState(false);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
 
-  const routeBadges = useRouteBadges();
-  const workspaceBadges = rollupWorkspaceBadges(routeBadges);
   const workspace = workspaceForPath(pathname);
   const tab = activeTabForPath(workspace, pathname);
   const contextLabel =
@@ -73,71 +55,20 @@ export function TopBar({ theme: propTheme, onOpenCopilot }: Props) {
       <span role="status">
         <EnvChip large />
       </span>
-      <PopoverNext
-        isOpen={switcherOpen}
-        onInteraction={setSwitcherOpen}
-        placement="bottom-start"
-        content={
-          <Menu aria-label="Switch workspace">
-            <MenuDivider title="Workspaces" />
-            {WORKSPACES.map((ws) => {
-              const isCurrent = ws.id === workspace.id;
-              const badge = workspaceBadges[ws.id];
-              const target = phone ? (ws.phoneDefaultPath ?? ws.defaultPath) : ws.defaultPath;
-              return (
-                <MenuItem
-                  key={ws.id}
-                  icon={ws.icon}
-                  text={ws.label}
-                  active={isCurrent}
-                  aria-current={isCurrent ? "page" : undefined}
-                  labelElement={
-                    badge ? (
-                      <Tag
-                        minimal
-                        round
-                        intent={badge.intent === "none" ? undefined : badge.intent}
-                      >
-                        {badge.text}
-                      </Tag>
-                    ) : isCurrent ? (
-                      <Tag minimal round intent="primary">
-                        Active
-                      </Tag>
-                    ) : undefined
-                  }
-                  onClick={() => {
-                    setSwitcherOpen(false);
-                    navigate(target);
-                  }}
-                />
-              );
-            })}
-          </Menu>
-        }
-      >
-        <Button
-          minimal
-          icon="grid-view"
-          rightIcon={phone ? undefined : "caret-down"}
-          text={phone ? undefined : workspace.label}
-          style={{ minWidth: 44, minHeight: 44 }}
-          aria-label={`Switch workspace (current: ${workspace.label})`}
-          title="Switch workspace"
-        />
-      </PopoverNext>
       <span className="top-workspace-title">{contextLabel}</span>
       <div className="top-spacer" />
       <HealthStatus />
       <Alerts />
-      <Button
-        minimal
-        icon="chat"
-        style={{ minWidth: 44, minHeight: 44 }}
-        aria-label="Evidence Copilot"
-        title="Evidence Copilot (grounded Q&A)"
-        onClick={onOpenCopilot}
-      />
+      {!phone ? (
+        <Button
+          minimal
+          icon="chat"
+          style={{ minWidth: 44, minHeight: 44 }}
+          aria-label="Evidence Copilot"
+          title="Evidence Copilot (grounded Q&A)"
+          onClick={onOpenCopilot}
+        />
+      ) : null}
       <Button
         minimal
         icon="search"

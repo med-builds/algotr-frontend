@@ -19,6 +19,7 @@ import {
 import { percent } from "../../format";
 import { useDark } from "../../shell/theme";
 import { numClass } from "../cells";
+import { Disclosure } from "../Disclosure";
 import { Figure } from "../Figure";
 import { Grid } from "../Grid";
 import {
@@ -54,10 +55,16 @@ interface PipelineStage {
  * 2) 7-stage Intelligence Pipeline (Market Intelligence -> Monitoring)
  * 3) Accessible AG Grid of persisted TradeDecisions + on-demand evaluator
  */
-export function IntelligenceOverview({ compact = false }: { compact?: boolean }) {
+export function IntelligenceOverview({
+  compact = false,
+  decisionsFirst = false,
+}: {
+  compact?: boolean;
+  decisionsFirst?: boolean;
+}) {
   const dark = useDark();
   const cc = useCommandCenterQuery("SPUS", 10);
-  const decisions = useDecisionsQuery(compact ? 6 : 15);
+  const decisions = useDecisionsQuery(compact && !decisionsFirst ? 6 : 15);
   const automation = useAutomationQuery();
   const freshness = useFreshnessQuery();
   const impact = useComplianceImpactQuery("AAOIFI_21");
@@ -74,13 +81,15 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
 
   const snapshot = cc.data;
   const regime = snapshot?.regime;
-  const mode = automation.data?.config.mode ?? "off";
+  const mode = automation.isError ? undefined : automation.data?.config?.mode;
   const halted = Boolean(automation.data?.halted);
   const activeBreakers = snapshot?.active_breaker_count ?? 0;
   const rejections = snapshot?.recent_rejection_count ?? 0;
   const drifts = snapshot?.recent_drift_count ?? 0;
   const impactedHoldings = (impact.data ?? []).filter((item) => !item.allowed).length;
-  const staleFeeds = (freshness.data?.feeds ?? []).filter((f) => f.level !== "ok").length;
+  const staleFeeds = (freshness.data?.feeds ?? []).filter(
+    (f) => f.level === "warn" || f.level === "error",
+  ).length;
 
   const agentRows = agents.data?.status.agents ?? [];
   const unexplainedAgents = agentRows.reduce((sum, a) => sum + (a.unexplained ?? 0), 0);
@@ -106,6 +115,22 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
   const reconOk = reconciliation.data ? reconciliation.data.ok : null;
 
   const isEvaluating = cc.isFetching || decisions.isFetching || agentsBusy;
+  const marketUnknown =
+    !freshness.data?.feeds?.length || freshness.isError || !regime || cc.isError;
+  const signalUnknown = !snapshot || cc.isError || !agents.data?.status || agents.isError;
+  const strategyUnknown =
+    !overview.data || overview.isError || !modelsHealth.data || modelsHealth.isError;
+  const portfolioUnknown = !portfolios.data || portfolios.isError || !mode;
+  const riskUnknown =
+    !snapshot ||
+    cc.isError ||
+    !impact.data ||
+    impact.isError ||
+    !automation.data ||
+    automation.isError;
+  const executionUnknown = !snapshot || cc.isError || !orders.data || orders.isError;
+  const monitoringUnknown =
+    !sysChecks.length || systemStatus.isError || reconOk == null || reconciliation.isError;
 
   const pipelineStages: PipelineStage[] = [
     {
@@ -118,8 +143,8 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
           : "Regime standby",
       to: "/markets",
       tone: regime?.volatility_state === "stressed" || staleFeeds > 0 ? "warn" : undefined,
-      statusTone: staleFeeds > 0 ? "warn" : freshness.isError ? "muted" : "ok",
-      statusLabel: staleFeeds > 0 ? "Stale" : freshness.isError ? "Offline" : "Fresh",
+      statusTone: staleFeeds > 0 ? "warn" : marketUnknown ? "muted" : "ok",
+      statusLabel: staleFeeds > 0 ? "Stale" : marketUnknown ? "Unverified" : "Fresh",
       evaluating: cc.isFetching,
     },
     {
@@ -133,8 +158,15 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
             : `${agentRows.length} agent${agentRows.length === 1 ? "" : "s"}`,
       to: "/signals",
       tone: drifts > 0 || unexplainedAgents > 0 ? "warn" : undefined,
-      statusTone: drifts > 0 || unexplainedAgents > 0 ? "warn" : "ok",
-      statusLabel: drifts > 0 ? "Drift" : unexplainedAgents > 0 ? "Watch" : "Nominal",
+      statusTone: drifts > 0 || unexplainedAgents > 0 ? "warn" : signalUnknown ? "muted" : "ok",
+      statusLabel:
+        drifts > 0
+          ? "Drift"
+          : unexplainedAgents > 0
+            ? "Watch"
+            : signalUnknown
+              ? "Unverified"
+              : "Nominal",
       evaluating: agentsBusy,
     },
     {
@@ -151,25 +183,33 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
           ? "bad"
           : degradedModels > 0
             ? "warn"
-            : activeStrategies > 0
-              ? "ok"
-              : "muted",
+            : strategyUnknown
+              ? "muted"
+              : activeStrategies > 0
+                ? "ok"
+                : "muted",
       statusLabel:
         technicalModelFailures > 0
           ? "Fault"
           : degradedModels > 0
             ? "Degraded"
-            : activeStrategies > 0
-              ? "Active"
-              : "Idle",
+            : strategyUnknown
+              ? "Unverified"
+              : activeStrategies > 0
+                ? "Active"
+                : "Idle",
     },
     {
       index: "04",
       title: "Portfolio Construction",
       note: `${activeMandates} mandate${activeMandates === 1 ? "" : "s"}`,
       to: "/positions",
-      statusTone: mode === "off" ? "muted" : "accent",
-      statusLabel: mode === "off" ? "Manual" : mode,
+      statusTone: portfolioUnknown || mode === "off" ? "muted" : "accent",
+      statusLabel: portfolioUnknown
+        ? "Unverified"
+        : mode === "off"
+          ? "Manual"
+          : (mode ?? "Unverified"),
     },
     {
       index: "05",
@@ -177,15 +217,20 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
       note:
         halted || activeBreakers > 0 || impactedHoldings > 0
           ? `${activeBreakers} brk · ${impactedHoldings} Shariah`
-          : "0 brk · 0 flags",
+          : riskUnknown
+            ? "Awaiting safety evidence"
+            : "0 brk · 0 flags",
       to: impactedHoldings > 0 ? "/compliance" : "/risk",
       tone: halted || activeBreakers > 0 || impactedHoldings > 0 ? "bad" : undefined,
-      statusTone: halted || activeBreakers > 0 || impactedHoldings > 0 ? "bad" : "ok",
+      statusTone:
+        halted || activeBreakers > 0 || impactedHoldings > 0 ? "bad" : riskUnknown ? "muted" : "ok",
       statusLabel: halted
         ? "Halted"
         : activeBreakers > 0 || impactedHoldings > 0
           ? "Blocked"
-          : "Clear",
+          : riskUnknown
+            ? "Unverified"
+            : "No flags",
     },
     {
       index: "06",
@@ -196,8 +241,15 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
           : `${snapshot?.recent_decision_count ?? 0} dec. · ${openOrdersCount} open`,
       to: "/orders",
       tone: rejections > 0 ? "warn" : undefined,
-      statusTone: rejections > 0 ? "warn" : openOrdersCount > 0 ? "accent" : "ok",
-      statusLabel: rejections > 0 ? "Rejected" : openOrdersCount > 0 ? "Working" : "Ready",
+      statusTone: rejections > 0 ? "warn" : openOrdersCount > 0 ? "accent" : "muted",
+      statusLabel:
+        rejections > 0
+          ? "Rejected"
+          : openOrdersCount > 0
+            ? "Working"
+            : executionUnknown
+              ? "Unverified"
+              : "No open orders",
       evaluating: decisions.isFetching,
     },
     {
@@ -210,13 +262,15 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
             ? `${sysWarnings} warn · recon OK`
             : reconOk === false
               ? "Ledger mismatch"
-              : "Ledger synced",
+              : monitoringUnknown
+                ? "Awaiting status"
+                : "Ledger synced",
       to: "/system",
       tone: sysErrors > 0 || reconOk === false ? "bad" : sysWarnings > 0 ? "warn" : undefined,
       statusTone:
         sysErrors > 0 || reconOk === false
           ? "bad"
-          : systemStatus.isError
+          : monitoringUnknown
             ? "muted"
             : sysWarnings > 0
               ? "warn"
@@ -224,8 +278,8 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
       statusLabel:
         sysErrors > 0 || reconOk === false
           ? "Attention"
-          : systemStatus.isError
-            ? "Offline"
+          : monitoringUnknown
+            ? "Unverified"
             : sysWarnings > 0
               ? "Watch"
               : "Healthy",
@@ -341,152 +395,157 @@ export function IntelligenceOverview({ compact = false }: { compact?: boolean })
 
   const rows = decisions.data ?? [];
 
-  return (
-    <div className="stack">
-      <SectionCard
-        id="intel-overview"
-        title="Intelligence pipeline"
-        info="7-stage deterministic decision chain from market regime detection through risk, Shariah governance, execution, and continuous monitoring."
-        badge={
-          <div className="m3-badge-row">
-            {regime ? (
-              <Tag minimal round>
-                {snapshot?.benchmark} · {regime.dominant_regime}
-              </Tag>
-            ) : null}
-            {isEvaluating ? (
-              <Tag minimal round intent="primary" icon="pulse">
-                Evaluating
-              </Tag>
-            ) : null}
+  const pipeline = (
+    <SectionCard
+      id="intel-overview"
+      title="Intelligence pipeline"
+      info="7-stage deterministic decision chain from market regime detection through risk, Shariah governance, execution, and continuous monitoring."
+      badge={
+        <div className="m3-badge-row">
+          {regime ? (
+            <Tag minimal round>
+              {snapshot?.benchmark} · {regime.dominant_regime}
+            </Tag>
+          ) : null}
+          {isEvaluating ? (
+            <Tag minimal round intent="primary" icon="pulse">
+              Evaluating
+            </Tag>
+          ) : null}
+        </div>
+      }
+      actions={
+        <Button small outlined icon="shield" onClick={() => setEvaluateOpen(true)}>
+          Evaluate decision
+        </Button>
+      }
+    >
+      {!compact ? (
+        <div className="strip">
+          <Figure
+            label="Autopilot"
+            value={halted ? "Halted" : (mode ?? "—")}
+            tone={halted ? "loss" : "flat"}
+          />
+          <Figure
+            label="Active breakers"
+            value={snapshot ? activeBreakers : "—"}
+            tone={activeBreakers > 0 ? "loss" : "flat"}
+          />
+          <Figure
+            label="Recent rejections"
+            value={snapshot ? rejections : "—"}
+            tone={rejections > 0 ? "loss" : "flat"}
+          />
+          <Figure
+            label="Drift alerts"
+            value={snapshot ? drifts : "—"}
+            tone={drifts > 0 ? "loss" : "flat"}
+          />
+          <Figure
+            label="Shariah impacts"
+            value={impact.data ? impactedHoldings : "—"}
+            tone={impactedHoldings > 0 ? "loss" : "flat"}
+          />
+          <Figure
+            label="Feed status"
+            value={freshness.data ? (staleFeeds > 0 ? `${staleFeeds} degraded` : "Fresh") : "—"}
+            tone={staleFeeds > 0 ? "loss" : "gain"}
+          />
+        </div>
+      ) : null}
+
+      {regime ? (
+        <div className="m3-sub-card stack-xs">
+          <div className="panel-head">
+            <span className="figure-label">
+              Market regime ({snapshot?.benchmark}, as of {regime.as_of})
+            </span>
+            <span className="muted num">
+              vol {percent(regime.annual_volatility, 1)} · uncertainty{" "}
+              {percent(regime.uncertainty, 0)}
+            </span>
           </div>
-        }
-        actions={
+          <RegimeProbBar regime={regime} />
+        </div>
+      ) : cc.isError ? (
+        <StateView
+          state="unavailable"
+          message="Intelligence snapshot unavailable — check System health or run backend migrations."
+          onRetry={() => cc.refetch()}
+        />
+      ) : null}
+
+      <nav className="decision-pipeline" aria-label="7-stage autonomous decision pipeline">
+        {pipelineStages.map((stage) => (
+          <Link
+            key={stage.index}
+            to={stage.to}
+            className={`pipeline-stage${stage.tone ? ` pipeline-stage-${stage.tone}` : ""}${
+              stage.evaluating ? " is-evaluating" : ""
+            }`}
+          >
+            <div className="pipeline-stage-head">
+              <span className="pipeline-stage-index">{stage.index}</span>
+              <span className={`pipeline-stage-status pipeline-stage-status-${stage.statusTone}`}>
+                <span className="pipeline-stage-dot" aria-hidden="true" />
+                <span>{stage.statusLabel}</span>
+              </span>
+            </div>
+            <span className="pipeline-stage-title">{stage.title}</span>
+            <span className="pipeline-stage-note num" title={stage.note}>
+              {stage.note}
+            </span>
+          </Link>
+        ))}
+      </nav>
+    </SectionCard>
+  );
+  const history = (
+    <SectionCard
+      id="recent-decisions"
+      title="Recent trade decisions"
+      info="Inspect any persisted decision for full regime, risk, Shariah, and evidence details."
+      actions={
+        <>
+          <Button small minimal icon="play" onClick={() => setEvaluateOpen(true)}>
+            Evaluate candidate
+          </Button>
+          <Link to="/audit" className="chart-link">
+            <Icon icon="manual" size={12} aria-hidden="true" /> Audit history
+          </Link>
+        </>
+      }
+    >
+      <Loadable
+        query={decisions}
+        rows={3}
+        isEmpty={rows.length === 0}
+        empty="No persisted decisions yet — run Evaluate decision for a fail-closed check."
+        emptyIcon="shield"
+        emptyAction={
           <Button small outlined icon="shield" onClick={() => setEvaluateOpen(true)}>
             Evaluate decision
           </Button>
         }
       >
-        {!compact ? (
-          <div className="strip">
-            <Figure
-              label="Autopilot"
-              value={halted ? "Halted" : mode}
-              tone={halted ? "loss" : "flat"}
-            />
-            <Figure
-              label="Active breakers"
-              value={snapshot ? activeBreakers : "—"}
-              tone={activeBreakers > 0 ? "loss" : "flat"}
-            />
-            <Figure
-              label="Recent rejections"
-              value={snapshot ? rejections : "—"}
-              tone={rejections > 0 ? "loss" : "flat"}
-            />
-            <Figure
-              label="Drift alerts"
-              value={snapshot ? drifts : "—"}
-              tone={drifts > 0 ? "loss" : "flat"}
-            />
-            <Figure
-              label="Shariah impacts"
-              value={impact.data ? impactedHoldings : "—"}
-              tone={impactedHoldings > 0 ? "loss" : "flat"}
-            />
-            <Figure
-              label="Feed status"
-              value={freshness.data ? (staleFeeds > 0 ? `${staleFeeds} degraded` : "Fresh") : "—"}
-              tone={staleFeeds > 0 ? "loss" : "gain"}
-            />
-          </div>
-        ) : null}
+        <Grid
+          rows={rows}
+          columns={decisionColumns}
+          rowId={(row) => row.id}
+          onRow={(row) => setSelectedDecision(row)}
+          dark={dark}
+          empty="No persisted trade decisions yet"
+          ariaLabel="Recent trade decisions"
+        />
+      </Loadable>
+    </SectionCard>
+  );
 
-        {regime ? (
-          <div className="m3-sub-card stack-xs">
-            <div className="panel-head">
-              <span className="figure-label">
-                Market regime ({snapshot?.benchmark}, as of {regime.as_of})
-              </span>
-              <span className="muted num">
-                vol {percent(regime.annual_volatility, 1)} · uncertainty{" "}
-                {percent(regime.uncertainty, 0)}
-              </span>
-            </div>
-            <RegimeProbBar regime={regime} />
-          </div>
-        ) : cc.isError ? (
-          <StateView
-            state="unavailable"
-            message="Intelligence snapshot unavailable — check System health or run backend migrations."
-            onRetry={() => cc.refetch()}
-          />
-        ) : null}
-
-        <nav className="decision-pipeline" aria-label="7-stage autonomous decision pipeline">
-          {pipelineStages.map((stage) => (
-            <Link
-              key={stage.index}
-              to={stage.to}
-              className={`pipeline-stage${stage.tone ? ` pipeline-stage-${stage.tone}` : ""}${
-                stage.evaluating ? " is-evaluating" : ""
-              }`}
-            >
-              <div className="pipeline-stage-head">
-                <span className="pipeline-stage-index">{stage.index}</span>
-                <span className={`pipeline-stage-status pipeline-stage-status-${stage.statusTone}`}>
-                  <span className="pipeline-stage-dot" aria-hidden="true" />
-                  <span>{stage.statusLabel}</span>
-                </span>
-              </div>
-              <span className="pipeline-stage-title">{stage.title}</span>
-              <span className="pipeline-stage-note num" title={stage.note}>
-                {stage.note}
-              </span>
-            </Link>
-          ))}
-        </nav>
-      </SectionCard>
-
-      <SectionCard
-        id="recent-decisions"
-        title="Recent trade decisions"
-        info="Inspect any persisted decision for full regime, risk, Shariah, and evidence details."
-        actions={
-          <>
-            <Button small minimal icon="play" onClick={() => setEvaluateOpen(true)}>
-              Evaluate candidate
-            </Button>
-            <Link to="/audit" className="chart-link">
-              <Icon icon="manual" size={12} aria-hidden="true" /> Audit history
-            </Link>
-          </>
-        }
-      >
-        <Loadable
-          query={decisions}
-          rows={3}
-          isEmpty={rows.length === 0}
-          empty="No persisted decisions yet — run Evaluate decision for a fail-closed check."
-          emptyIcon="shield"
-          emptyAction={
-            <Button small outlined icon="shield" onClick={() => setEvaluateOpen(true)}>
-              Evaluate decision
-            </Button>
-          }
-        >
-          <Grid
-            rows={rows}
-            columns={decisionColumns}
-            rowId={(row) => row.id}
-            onRow={(row) => setSelectedDecision(row)}
-            dark={dark}
-            empty="No persisted trade decisions yet"
-            ariaLabel="Recent trade decisions"
-          />
-        </Loadable>
-      </SectionCard>
-
+  return (
+    <div className="stack">
+      {decisionsFirst ? history : pipeline}
+      {decisionsFirst ? <Disclosure title="Decision pipeline">{pipeline}</Disclosure> : history}
       <DecisionDrawer decision={selectedDecision} onClose={() => setSelectedDecision(null)} />
       <EvaluateDecisionDialog isOpen={evaluateOpen} onClose={() => setEvaluateOpen(false)} />
     </div>

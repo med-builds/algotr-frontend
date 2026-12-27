@@ -72,6 +72,13 @@ export function useAutomationQuery() {
   });
 }
 
+export function useReadinessQuery() {
+  return api.useQuery("get", "/systematic/readiness", undefined, {
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  });
+}
+
 export function useOpenOrdersQuery(enabled = true) {
   return api.useQuery(
     "get",

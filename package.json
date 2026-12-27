@@ -4,10 +4,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build --manifest",
     "types": "openapi-typescript http://localhost:8000/openapi.json -o src/api/schema.d.ts",
-    "check": "biome check src && tsc --noEmit && vitest run",
-    "test": "vitest run"
+    "check": "biome check src scripts && tsc --noEmit && vitest run && node --test scripts/paper-smoke.spec-node.mjs",
+    "test": "vitest run",
+    "test:paper-smoke": "node --test scripts/paper-smoke.spec-node.mjs",
+    "smoke:paper": "node scripts/paper-smoke.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs"
   },
   "dependencies": {
     "@blueprintjs/core": "6.21.0",

@@ -684,6 +684,29 @@ function Safety({ setAsk }: { setAsk: (ask: Ask) => void }) {
   );
 }
 
+export function forwardPromotionEvidence(model: RegisteredModel) {
+  const evidence = model.metrics.promotion_evidence;
+  if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) return null;
+  const { champion_id, sessions, challenger_sharpe, champion_sharpe, after } = evidence as Record<
+    string,
+    unknown
+  >;
+  if (
+    typeof champion_id !== "string" ||
+    typeof sessions !== "number" ||
+    !Number.isInteger(sessions) ||
+    sessions < 30 ||
+    typeof challenger_sharpe !== "number" ||
+    !Number.isFinite(challenger_sharpe) ||
+    typeof champion_sharpe !== "number" ||
+    !Number.isFinite(champion_sharpe) ||
+    challenger_sharpe <= Math.max(champion_sharpe, 0) ||
+    typeof after !== "string"
+  )
+    return null;
+  return { champion_id, sessions, challenger_sharpe, champion_sharpe, after };
+}
+
 function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
   const dark = useDark();
   const phone = usePhone();
@@ -709,9 +732,9 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
           const s = String(p.value ?? "staging");
           return (
             <StatusBadge
-              kind={s === "production" ? "mode" : "risk"}
-              value={s === "production" ? "live" : s === "rolled_back" ? "elevated" : "normal"}
-              label={s.replace("_", " ")}
+              kind="risk"
+              value={s === "rolled_back" ? "elevated" : "unknown"}
+              label={s === "production" ? "Registry champion" : s.replace("_", " ")}
               compact
             />
           );
@@ -725,6 +748,15 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
         valueGetter: (p) => {
           const val = p.data?.metrics.in_sample_sharpe;
           return typeof val === "number" ? val.toFixed(2) : "—";
+        },
+      },
+      {
+        headerName: "Forward shadow",
+        minWidth: 170,
+        valueGetter: (p) => {
+          if (!p.data) return "—";
+          const evidence = forwardPromotionEvidence(p.data);
+          return evidence ? `${evidence.sessions} matched sessions` : "Not verified";
         },
       },
       {
@@ -766,6 +798,17 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
               </Button>
             );
           }
+          if (item.model_type === "rl_agent" && !forwardPromotionEvidence(item)) {
+            return <span className="muted caption">Awaiting automated gate</span>;
+          }
+          const gates = item.metrics.gates;
+          if (
+            !Array.isArray(gates) ||
+            !gates.length ||
+            !gates.every((gate) => gate?.passed === true)
+          ) {
+            return <span className="muted caption">Admission not verified</span>;
+          }
           return (
             <Button
               small
@@ -774,7 +817,7 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
                   title: `Make ${item.model_id} the production model`,
                   action: item.deployment_stage === "archived" ? "Restore" : "Promote",
                   intent: "warning",
-                  note: "The current production version is archived; the agents use this one from their next decision.",
+                  note: "Requests a registry transition. The backend rechecks admission and artifact evidence; independent trading gates still apply.",
                   run: async (reason) => {
                     await promote.mutateAsync({
                       params: { path: { model_id: item.model_id } },
@@ -846,6 +889,32 @@ function Models({ setAsk }: { setAsk: (ask: Ask) => void }) {
             ariaLabel="Model registry"
           />
         </Loadable>
+        {!models.isError
+          ? (models.data ?? []).map((model) => {
+              const evidence = forwardPromotionEvidence(model);
+              return evidence ? (
+                <div className="m3-sub-card stack-xs" key={model.model_id}>
+                  <strong>{model.model_id} · forward shadow evidence</strong>
+                  <p className="m-0">
+                    {evidence.sessions} matched sessions after {evidence.after}. Champion:{" "}
+                    {evidence.champion_id}.
+                  </p>
+                  <p className="num m-0">
+                    Challenger Sharpe {evidence.challenger_sharpe.toFixed(3)} · Champion Sharpe{" "}
+                    {evidence.champion_sharpe.toFixed(3)}
+                  </p>
+                  <p className="caption muted m-0">
+                    {model.promoted_by ?? "Promotion actor not recorded"} ·{" "}
+                    {model.promotion_reason ?? "No promotion reason recorded"}
+                  </p>
+                </div>
+              ) : null;
+            })
+          : null}
+        <p className="muted caption m-0">
+          A registry champion is not authorization to place an order. RL promotion requires recorded
+          forward evidence and backend validation.
+        </p>
       </SectionCard>
 
       <SectionCard
@@ -942,7 +1011,7 @@ export function Automation() {
   const breakers = useBreakersQuery(50);
   const health = useModelsHealthQuery();
 
-  const mode = automation.data?.config.mode ?? "off";
+  const mode = automation.isError ? "unknown" : (automation.data?.config.mode ?? "unknown");
   const openBreakers = (breakers.data?.breakers ?? []).filter((b) => b.state !== "closed").length;
   const degradedCount = (health.data ?? []).filter((h) => h.failure_type !== "none").length;
 
@@ -957,8 +1026,20 @@ export function Automation() {
             <StatusBadge kind="mode" value={mode} compact />
             <StatusBadge
               kind="risk"
-              value={openBreakers > 0 ? "tripped" : "normal"}
-              label={openBreakers > 0 ? `${openBreakers} breaker open` : "Breakers clear"}
+              value={
+                breakers.isError || !breakers.data
+                  ? "unknown"
+                  : openBreakers > 0
+                    ? "tripped"
+                    : "normal"
+              }
+              label={
+                breakers.isError || !breakers.data
+                  ? "Breakers not verified"
+                  : openBreakers > 0
+                    ? `${String(openBreakers)} breaker open`
+                    : "No open breakers reported"
+              }
               compact
             />
             {degradedCount > 0 ? (
@@ -973,16 +1054,16 @@ export function Automation() {
         }
       />
       {phone ? (
-        <Callout intent="primary" icon="mobile-phone" compact>
-          Mobile view is monitoring-first. Lifecycle gate evaluations, manual stage overrides,
-          kill-switch toggles, breaker resets, and model promotions/rollbacks require desktop.
-        </Callout>
-      ) : null}
-      <AutopilotStrip showAutomationLink={false} />
-      <Lifecycle setAsk={setAsk} />
-      <Safety setAsk={setAsk} />
-      <Models setAsk={setAsk} />
-      <DataQuality />
+        <Models setAsk={setAsk} />
+      ) : (
+        <>
+          <AutopilotStrip showAutomationLink={false} />
+          <Models setAsk={setAsk} />
+          <Lifecycle setAsk={setAsk} />
+          <Safety setAsk={setAsk} />
+          <DataQuality />
+        </>
+      )}
       <ReasonDialog ask={ask} onClose={() => setAsk(null)} />
     </div>
   );

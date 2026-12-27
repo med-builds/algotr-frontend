@@ -19,13 +19,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm build
+      - run: pnpm check:bundle
   api-contract:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: Melkabli05/algotr-backend
+          repository: med-builds/algotr-backend
           ref: main
           path: backend
       - uses: astral-sh/setup-uv@v6

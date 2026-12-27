@@ -7,8 +7,10 @@ import { invalidateScanner } from "../api/invalidation";
 import { useScannerVetoesQuery, useSystematicAgentsQuery } from "../api/queries";
 import type { components } from "../api/schema";
 import { numClass, percentCell, signedPercentCell } from "../components/cells";
+import { Disclosure } from "../components/Disclosure";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
+import { ResearchEvidence } from "../components/intelligence/ResearchEvidence";
 import {
   DnaCapacityPanel,
   GraveyardPanel,
@@ -878,66 +880,71 @@ export function Research() {
         }
       />
       {phone ? (
-        <Callout intent="primary" icon="mobile-phone" compact>
-          Mobile view is monitoring-first. Heavy lab evaluations, graveyard archiving, and veto
-          study recomputation require a desktop viewport.
-        </Callout>
-      ) : null}
-      <Tabs
-        id="research"
-        selectedTabId={tab}
-        onChange={(next) => setTab(next as ResearchTab)}
-        renderActiveTabPanelOnly
-      >
-        <Tab
-          id="overview"
-          title="Overview"
-          panel={<ResearchOverviewPanel onSelectTab={(next) => setTab(next)} />}
-        />
-        <Tab
-          id="experiments"
-          title="Experiments"
-          panel={
-            <div className="stack">
-              <ResearchFactoryPanel />
-              <RuleLab />
-            </div>
-          }
-        />
-        <Tab
-          id="strategy-lab"
-          title="Strategy Lab"
-          panel={
-            <div className="stack">
-              <LaboratoryPanel />
-              <Finrl />
-            </div>
-          }
-        />
-        <Tab id="dna" title="Strategy DNA" panel={<DnaCapacityPanel />} />
-        <Tab
-          id="agents"
-          title="Agents"
-          panel={
-            <div className="stack">
-              <RoleAgentsPanel />
-              <Agents />
-            </div>
-          }
-        />
-        <Tab id="graveyard" title="Graveyard" panel={<GraveyardPanel />} />
-        <Tab
-          id="replay"
-          title="Replay & Vetoes"
-          panel={
-            <div className="stack">
-              <ReplayPanel />
-              <NewsVetoStudyPanel />
-              <Scanner />
-            </div>
-          }
-        />
-      </Tabs>
+        <ResearchEvidence />
+      ) : (
+        <Tabs
+          id="research"
+          selectedTabId={tab}
+          onChange={(next) => setTab(next as ResearchTab)}
+          renderActiveTabPanelOnly
+        >
+          <Tab
+            id="overview"
+            title="Overview"
+            panel={
+              <div className="stack">
+                <ResearchEvidence />
+                <Disclosure title="Advanced research workspaces">
+                  <ResearchOverviewPanel onSelectTab={(next) => setTab(next)} />
+                </Disclosure>
+              </div>
+            }
+          />
+          <Tab
+            id="experiments"
+            title="Experiments"
+            panel={
+              <div className="stack">
+                <ResearchFactoryPanel />
+                <RuleLab />
+              </div>
+            }
+          />
+          <Tab
+            id="strategy-lab"
+            title="Strategy Lab"
+            panel={
+              <div className="stack">
+                <LaboratoryPanel />
+                <Finrl />
+              </div>
+            }
+          />
+          <Tab id="dna" title="Strategy DNA" panel={<DnaCapacityPanel />} />
+          <Tab
+            id="agents"
+            title="Agents"
+            panel={
+              <div className="stack">
+                <RoleAgentsPanel />
+                <Agents />
+              </div>
+            }
+          />
+          <Tab id="graveyard" title="Graveyard" panel={<GraveyardPanel />} />
+          <Tab
+            id="replay"
+            title="Replay & Vetoes"
+            panel={
+              <div className="stack">
+                <ReplayPanel />
+                <NewsVetoStudyPanel />
+                <Scanner />
+              </div>
+            }
+          />
+        </Tabs>
+      )}
     </div>
   );
 }

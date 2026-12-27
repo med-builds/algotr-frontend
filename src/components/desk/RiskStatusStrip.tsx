@@ -45,15 +45,27 @@ export function RiskStatusStrip({ equity, invested, dayPl, lastEquity }: Props) 
   const status = useSystemStatusQuery();
   const overview = useSystematicOverviewQuery();
 
-  const meters = buildRiskMeters({
-    equity,
-    invested,
-    dayPl,
-    lastEquity,
-    dailyLossLimit: limits.data?.limits.daily_loss,
-    drawdown: automation.data?.book.drawdown,
-    maxDrawdown: automation.data?.config.max_drawdown,
-  });
+  const metricsVerified =
+    !limits.isError &&
+    !automation.isError &&
+    limits.data?.limits.daily_loss != null &&
+    limits.data.limits.daily_loss > 0 &&
+    automation.data?.config.max_drawdown != null &&
+    automation.data.config.max_drawdown > 0 &&
+    automation.data.book.drawdown != null &&
+    equity > 0 &&
+    lastEquity > 0;
+  const meters = metricsVerified
+    ? buildRiskMeters({
+        equity,
+        invested,
+        dayPl,
+        lastEquity,
+        dailyLossLimit: limits.data?.limits.daily_loss,
+        drawdown: automation.data?.book.drawdown,
+        maxDrawdown: automation.data?.config.max_drawdown,
+      })
+    : [];
 
   const killBanner = resolveKillBanner(automation.data?.kill_state, automation.data?.halted);
   const strategies = summarizeStrategies(overview.data?.strategies, overview.data?.ensemble_active);
@@ -96,6 +108,9 @@ export function RiskStatusStrip({ equity, invested, dayPl, lastEquity }: Props) 
 
       <div className="risk-strip-row">
         <div className="risk-strip-meters">
+          {!metricsVerified ? (
+            <p className="muted caption m-0">Risk measurements or configured limits unavailable.</p>
+          ) : null}
           {meters.map((item) => (
             <div key={item.id} className="risk-strip-meter-item">
               <div className="risk-strip-meter-head">

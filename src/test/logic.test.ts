@@ -1,10 +1,12 @@
 import { drawdown, rebased } from "../components/EquityChart";
+import { positionRows } from "../components/portfolio/positionModel";
 import { money, percent, signedMoney, signedPercent, tone } from "../format";
 import { session } from "../shell/Footer";
 import { StreamStore } from "../stream/store";
-import { dailyMarks, positionRows } from "../views/Dashboard";
+import { forwardPromotionEvidence } from "../views/Automation";
+import { dailyMarks } from "../views/Dashboard";
 import { stages } from "../views/Orders";
-import { algoOf, requestOf } from "../views/OrderTicket";
+import { algoOf, linkDecision, requestOf } from "../views/OrderTicket";
 import { closePhrase } from "../views/Positions";
 import { changed, type Draft, described, rewordedOnly } from "../views/StrategyLibrary";
 
@@ -397,4 +399,66 @@ describe("strategy edits", () => {
     ).toBe("Window, days 150 → 100 · Traded each day 100% → 25%");
     expect(changed([])).toBe("");
   });
+});
+
+it("includes a decision id only for a direct buy of the same instrument", () => {
+  const request = requestOf({
+    symbol: "SPUS",
+    side: "buy",
+    kind: "market",
+    qty: 1,
+    tif: "day",
+    limit: null,
+    stop: null,
+    trail: null,
+  });
+  expect(linkDecision(request, "direct", "fixture-id", "SPUS").decision_id).toBe("fixture-id");
+  expect(linkDecision(request, "twap", "fixture-id", "SPUS").decision_id).toBeUndefined();
+  expect(
+    linkDecision({ ...request, side: "sell" }, "direct", "fixture-id", "SPUS").decision_id,
+  ).toBeUndefined();
+  expect(linkDecision(request, "direct", "fixture-id", "HLAL").decision_id).toBeUndefined();
+});
+
+it("requires matched positive forward shadow evidence before offering RL promotion", () => {
+  const model: import("../api/schema").components["schemas"]["RegisteredModel"] = {
+    model_id: "fixture-model",
+    name: "fixture",
+    model_type: "rl_agent",
+    strategy: null,
+    training_data_version: "fixture-data",
+    hyperparameters: {},
+    artifact_path: "fixture",
+    artifact_hash: null,
+    feature_version: {},
+    metrics: {},
+    deployment_stage: "staging",
+    promoted_at: null,
+    promoted_by: null,
+    promotion_reason: null,
+    created: "2026-12-20T00:00:00Z",
+  };
+  const evidence = {
+    champion_id: "fixture-champion",
+    sessions: 30,
+    challenger_sharpe: 0.8,
+    champion_sharpe: 0.4,
+    after: "2026-10-01",
+  };
+  expect(forwardPromotionEvidence(model)).toBeNull();
+  expect(
+    forwardPromotionEvidence({
+      ...model,
+      metrics: { promotion_evidence: { ...evidence, sessions: 29 } },
+    }),
+  ).toBeNull();
+  expect(
+    forwardPromotionEvidence({
+      ...model,
+      metrics: { promotion_evidence: { ...evidence, challenger_sharpe: 0.3 } },
+    }),
+  ).toBeNull();
+  expect(forwardPromotionEvidence({ ...model, metrics: { promotion_evidence: evidence } })).toEqual(
+    evidence,
+  );
 });

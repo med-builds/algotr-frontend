@@ -1,16 +1,11 @@
-import { Button, Drawer, DrawerSize, HTMLTable, Tag } from "@blueprintjs/core";
+import { Drawer, DrawerSize, HTMLSelect, HTMLTable, Tag } from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { api } from "../api/client";
 import {
   useAccountQuery,
   useAutomationQuery,
-  useBreakersQuery,
-  useCommandCenterQuery,
-  useComplianceHoldingsQuery,
-  useComplianceImpactQuery,
-  useFreshnessQuery,
   usePositionsQuery,
   useSystematicAgentsQuery,
   useSystematicOverviewQuery,
@@ -18,21 +13,20 @@ import {
 } from "../api/queries";
 import type { components } from "../api/schema";
 import { numClass } from "../components/cells";
-import { ActionInbox } from "../components/desk/ActionInbox";
+import { Disclosure } from "../components/Disclosure";
 import { IntelligenceOverview } from "../components/desk/IntelligenceOverview";
 import { Grid } from "../components/Grid";
-import { EvaluateDecisionDialog } from "../components/intelligence/DecisionDetail";
+import { AutonomousExecution } from "../components/intelligence/ExecutionTrace";
 import { Loadable } from "../components/Loadable";
 import { useNodeHeartbeat } from "../components/NodeHeartbeat";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
 import { StatusBadge } from "../components/StatusBadge";
 import { money, percent, signedMoney, signedPercent, time, tone as toneOf } from "../format";
-import { useEffectiveReducedMotion } from "../shell/prefs";
+import { useEffectiveReducedMotion, usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
 import { useStream } from "../stream/store";
 import { ConfidenceBadge, confidenceOf, useConfidence } from "./confidence";
-import { Recovery } from "./Recovery";
 import { Detail } from "./Signals";
 import { type Explanations, type Signal, signalsOf } from "./xai";
 
@@ -78,217 +72,6 @@ function Spark({ points, positive }: { points: number[]; positive: boolean }) {
     <svg viewBox="0 0 100 32" preserveAspectRatio="none" className="spark" aria-hidden="true">
       <polyline points={path} className={positive ? "spark-gain" : "spark-loss"} />
     </svg>
-  );
-}
-
-function SystemOverviewStrip() {
-  const automation = useAutomationQuery();
-  const freshness = useFreshnessQuery();
-  const cc = useCommandCenterQuery("SPUS", 10);
-  const connection = useSystemConnectionQuery();
-  const node = useNodeHeartbeat();
-  const breakers = useBreakersQuery(50);
-  const impact = useComplianceImpactQuery("AAOIFI_21");
-  const holdings = useComplianceHoldingsQuery();
-  const stream = useStream();
-
-  const mode = automation.data?.config.mode ?? "off";
-  const engine = automation.data?.config.engine ?? "nautilus";
-  const halted = automation.data?.halted;
-  const killState = automation.data?.kill_state ?? "normal";
-
-  const feeds = freshness.data?.feeds ?? [];
-  const staleFeeds = feeds.filter((f) => f.level === "warn" || f.level === "error");
-  const worstAgeSec = feeds.reduce<number | null>((worst, f) => {
-    if (f.age_seconds == null) return worst;
-    return worst == null ? f.age_seconds : Math.max(worst, f.age_seconds);
-  }, null);
-
-  const regime = cc.data?.regime;
-
-  const brokerConnectedFlags = Object.values(connection.data?.connected ?? {});
-  const allBrokerStreamsUp = brokerConnectedFlags.length > 0 && brokerConnectedFlags.every(Boolean);
-  const brokerDown = !stream.connected || (brokerConnectedFlags.length > 0 && !allBrokerStreamsUp);
-
-  const openBreakers = (breakers.data?.breakers ?? []).filter((b) => b.state !== "closed").length;
-  const activeBreakerCount = Math.max(cc.data?.active_breaker_count ?? 0, openBreakers);
-
-  const holdingsList = holdings.data ?? [];
-  const compliantHoldings = holdingsList.filter((h) => h.screening.allowed).length;
-  const failingHoldings = holdingsList.filter((h) => !h.screening.allowed).length;
-  const impactActions = (impact.data ?? []).filter(
-    (i) => !i.allowed || i.action_required !== "none",
-  ).length;
-  const shariahIssues = Math.max(failingHoldings, impactActions);
-
-  return (
-    <SectionCard
-      id="cc-system-overview"
-      title="System overview"
-      info="Live operational posture across trading mode, data freshness, market regime, node telemetry, broker connectivity, risk breakers, and Shariah governance."
-    >
-      <div className="m3-stat-grid">
-        <div className="m3-sub-card stack-xs">
-          <div className="panel-head">
-            <span className="figure-label">Trading mode</span>
-            <StatusBadge
-              kind="mode"
-              value={mode}
-              label={mode === "off" ? "Manual" : mode}
-              compact
-            />
-          </div>
-          <div className="m3-badge-row">
-            <StatusBadge kind="risk" value={halted ? "halted" : killState} compact />
-          </div>
-          <span className="muted caption">
-            Engine: <span className="num">{engine}</span>
-            {halted ? ` · ${halted}` : ""}
-          </span>
-        </div>
-
-        <div className="m3-sub-card stack-xs">
-          <div className="panel-head">
-            <span className="figure-label">Market-data freshness</span>
-            <StatusBadge
-              kind="connectivity"
-              value={
-                freshness.isError
-                  ? "offline"
-                  : staleFeeds.length > 0
-                    ? "stale"
-                    : feeds.length > 0
-                      ? "fresh"
-                      : "unavailable"
-              }
-              compact
-            />
-          </div>
-          <strong className="num">
-            {freshness.data
-              ? `${feeds.length - staleFeeds.length}/${feeds.length} feeds fresh`
-              : "Unavailable"}
-          </strong>
-          <span className="muted caption num">
-            {worstAgeSec != null
-              ? `Max age ${worstAgeSec.toFixed(0)}s · ${freshness.data?.market_open ? "Market open" : "After hours"}`
-              : "Waiting for feed telemetry"}
-          </span>
-        </div>
-
-        <div className="m3-sub-card stack-xs">
-          <div className="panel-head">
-            <span className="figure-label">Market regime</span>
-            <StatusBadge
-              kind="risk"
-              value={
-                regime
-                  ? regime.volatility_state === "stressed"
-                    ? "critical"
-                    : regime.volatility_state === "normal"
-                      ? "normal"
-                      : "elevated"
-                  : "unavailable"
-              }
-              label={regime ? regime.volatility_state : "Unavailable"}
-              compact
-            />
-          </div>
-          <strong className="num">
-            {regime ? `${regime.dominant_regime} (${cc.data?.benchmark ?? "SPUS"})` : "Standby"}
-          </strong>
-          <span className="muted caption num">
-            {regime
-              ? `Ann. vol ${percent(regime.annual_volatility, 1)} · Uncert. ${percent(regime.uncertainty, 0)}`
-              : "Regime snapshot unavailable"}
-          </span>
-        </div>
-
-        <div className="m3-sub-card stack-xs">
-          <div className="panel-head">
-            <span className="figure-label">Trading-node health</span>
-            <StatusBadge kind="connectivity" value={node.value} label={node.label} compact />
-          </div>
-          <strong className="num">{node.label}</strong>
-          <span className="muted caption">
-            {node.detail} · <Link to="/system">System Health</Link>
-          </span>
-        </div>
-
-        <div className="m3-sub-card stack-xs">
-          <div className="panel-head">
-            <span className="figure-label">Broker connectivity</span>
-            <StatusBadge
-              kind="connectivity"
-              value={connection.isError ? "offline" : brokerDown ? "degraded" : "connected"}
-              compact
-            />
-          </div>
-          <strong className="num">
-            {connection.data
-              ? `${connection.data.orders_today} orders today`
-              : stream.connected
-                ? "Stream active"
-                : "Disconnected"}
-          </strong>
-          <span className="muted caption num">
-            {connection.data?.ack_ms != null
-              ? `Ack ${connection.data.ack_ms.toFixed(0)} ms · Fill ${percent(connection.data.fill_rate, 0)}`
-              : `WS ${stream.connected ? "connected" : "disconnected"}`}
-          </span>
-        </div>
-
-        <div className="m3-sub-card stack-xs">
-          <div className="panel-head">
-            <span className="figure-label">Active risk breakers</span>
-            <StatusBadge
-              kind="risk"
-              value={activeBreakerCount > 0 ? "tripped" : "clear"}
-              label={activeBreakerCount > 0 ? `${activeBreakerCount} tripped` : "Clear"}
-              compact
-            />
-          </div>
-          <strong className="num">
-            {breakers.data
-              ? `${openBreakers} open / ${breakers.data.breakers.length} total`
-              : `${activeBreakerCount} active`}
-          </strong>
-          <span className="muted caption">
-            {breakers.data?.stopped ? breakers.data.stopped : "Deterministic gates active"}
-          </span>
-        </div>
-
-        <div className="m3-sub-card stack-xs">
-          <div className="panel-head">
-            <span className="figure-label">Shariah governance</span>
-            <StatusBadge
-              kind="shariah"
-              value={
-                holdings.isError && impact.isError
-                  ? "uncertain"
-                  : shariahIssues > 0
-                    ? "non_compliant"
-                    : "compliant"
-              }
-              label={shariahIssues > 0 ? `${shariahIssues} action req.` : "Compliant"}
-              compact
-            />
-          </div>
-          <strong className="num">
-            {holdings.data
-              ? `${compliantHoldings}/${holdingsList.length} holdings OK`
-              : "AAOIFI Std 21"}
-          </strong>
-          <span className="muted caption">
-            {shariahIssues > 0 ? (
-              <Link to="/compliance">Review compliance impacts</Link>
-            ) : (
-              "AAOIFI Standard 21 verified"
-            )}
-          </span>
-        </div>
-      </div>
-    </SectionCard>
   );
 }
 
@@ -387,15 +170,17 @@ export function tone(event: { kind: string; level: string; title: string }): str
 
 function Activity() {
   const reducedMotion = useEffectiveReducedMotion();
+  const [kind, setKind] = usePref<string>("dashboard-feed-kind", "all");
+  const [hours, setHours] = useState(72);
   const activity = api.useQuery(
     "get",
     "/activity",
-    { params: { query: { hours: 72 } } },
+    { params: { query: { hours } } },
     { refetchInterval: 10_000 },
   );
   const list = useRef<HTMLUListElement>(null);
   const [chosen, setChosen] = useState<ActivityEvent>();
-  const events = (activity.data ?? []).slice(0, 20);
+  const events = (activity.data ?? []).filter((event) => kind === "all" || event.kind === kind);
   const newest = events[0]?.time;
   useEffect(() => {
     if (newest) {
@@ -404,12 +189,41 @@ function Activity() {
   }, [newest, reducedMotion]);
   const view = chosen ? KIND_VIEW[chosen.kind] : undefined;
   return (
-    <SectionCard id="cc-activity" title="Live activity (72h)" className="stack">
+    <SectionCard
+      id="cc-activity"
+      title="Activity log"
+      className="stack"
+      actions={
+        <>
+          <HTMLSelect
+            aria-label="Activity time range"
+            value={hours}
+            onChange={(event) => setHours(Number(event.currentTarget.value))}
+            options={[
+              { value: 24, label: "Last 24 hours" },
+              { value: 72, label: "Last 72 hours" },
+            ]}
+          />
+          <HTMLSelect
+            aria-label="Event type"
+            value={kind}
+            onChange={(event) => setKind(event.currentTarget.value)}
+            options={[
+              { value: "all", label: "All events" },
+              ...Object.keys(KIND_VIEW).map((value) => ({
+                value,
+                label: value[0]?.toUpperCase() + value.slice(1),
+              })),
+            ]}
+          />
+        </>
+      }
+    >
       <Loadable
         query={activity}
         rows={8}
         isEmpty={events.length === 0}
-        empty="No events in three days"
+        empty="No matching events in this time range"
         emptyIcon="timeline-events"
       >
         <ul className="feed cc-feed" ref={list} aria-live="polite">
@@ -724,66 +538,19 @@ function Connection() {
 }
 
 export function CommandCenter() {
-  const navigate = useNavigate();
-  const automation = useAutomationQuery();
-  const stream = useStream();
-  const account = useAccountQuery();
-  const [evaluateOpen, setEvaluateOpen] = useState(false);
-
-  const mode = automation.data?.config.mode ?? "off";
-  const data = account.data;
-
   return (
     <div className="stack">
-      <PageHeader
-        title="Command Center"
-        glossaryKey="Command center"
-        info="Autonomous intelligence pipeline, operational vitals, risk breakers, and Shariah supervision."
-        badges={
-          <>
-            <StatusBadge
-              kind="mode"
-              value={mode}
-              label={mode === "off" ? "Manual" : mode}
-              compact
-            />
-            <StatusBadge
-              kind="connectivity"
-              value={stream.connected ? "connected" : "offline"}
-              label={stream.connected ? "Stream live" : "Stream offline"}
-              compact
-            />
-          </>
-        }
-        actions={
-          <>
-            <Button small outlined icon="pulse" onClick={() => navigate("/system")}>
-              System health
-            </Button>
-            <Button small intent="primary" icon="shield" onClick={() => setEvaluateOpen(true)}>
-              Evaluate decision
-            </Button>
-          </>
-        }
-      />
-      <Recovery />
-      <SystemOverviewStrip />
-      <ActionInbox
-        dayPl={data?.day_pl ?? null}
-        lastEquity={data?.last_equity ?? data?.equity ?? null}
-      />
-      <IntelligenceOverview />
-      <div className="cc-grid">
-        <div className="stack">
-          <Vitals />
-          <Activity />
-        </div>
-        <div className="stack">
-          <Signals />
-          <Connection />
-        </div>
-      </div>
-      <EvaluateDecisionDialog isOpen={evaluateOpen} onClose={() => setEvaluateOpen(false)} />
+      <PageHeader title="Activity" />
+      <IntelligenceOverview compact decisionsFirst />
+      <Activity />
+      <AutonomousExecution />
+      <Disclosure title="Execution and system telemetry">
+        <Vitals />
+        <Connection />
+      </Disclosure>
+      <Disclosure title="Detailed model signals">
+        <Signals />
+      </Disclosure>
     </div>
   );
 }
