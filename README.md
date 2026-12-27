@@ -11,7 +11,8 @@ pnpm install
 pnpm dev      # local dev server (proxies API + /stream to localhost:8000)
 pnpm types    # regenerate src/api/schema.d.ts from backend OpenAPI JSON
 pnpm check    # Biome lint/format, TypeScript typecheck, and Vitest suite
-pnpm build    # production build into dist/
+pnpm build    # production build + Vite manifest into dist/
+pnpm check:bundle # initial Overview JavaScript size budget
 ```
 
 Open `http://localhost:5173/ui/`; the development server also redirects `/` and
@@ -71,3 +72,29 @@ React 19, Vite 8, TypeScript 5.9, React Router 8, TanStack Query 5, BlueprintJS 
 | `src/views/` | workspace screens wired to typed backend contracts |
 | `src/shell/` | adaptive shell, M3 theme palette, density metrics, Command Palette (`Ctrl+K`), hotkeys, mobile safety guard, badges |
 | `src/stream/` | live price streaming store |
+
+## Paper-environment verification
+
+The read-only authenticated smoke test is opt-in and does not create, cancel or
+modify orders. Use an HTTPS origin (or a local authenticated tunnel), and set
+credentials through your environment/secret manager, never in source or command
+history.
+
+- Set `ALGOTR_PAPER_URL` to the paper terminal/API origin.
+- Set either `ALGOTR_API_TOKEN` or both `ALGOTR_BASIC_USER` and
+  `ALGOTR_BASIC_PASSWORD`.
+- Run `pnpm smoke:paper`.
+
+The script requires an unauthenticated denial, confirms `account.paper === true`
+before querying other endpoints, and validates the read-only account, positions,
+strategy catalog, automation, risk, backtests, benchmarks, execution traces,
+decisions and readiness contracts. It prints only paths and pass/fail status.
+This is an API smoke check, not evidence of broker fills, trading authorization,
+or complete browser E2E coverage. Missing datasets and empty benchmark results
+are not performance evidence. The default Oracle Caddy deployment is HTTP-only;
+use a trusted TLS endpoint or local SSH tunnel for credentials.
+
+The build's initial Overview JS budget includes all statically imported chunks
+of the app entry and lazy Overview route. It excludes optional charts, tables,
+and other routes not required for first render. Run `pnpm check:bundle` after
+building to catch regressions.

@@ -164,6 +164,8 @@ describe("order book and strategies", () => {
       streak: 0,
     } as never;
     expect(standing(item, { mode: "paper", paused: [] } as never)).toBe("Paper");
+    expect(standing(item, undefined)).toBe("Mode unverified");
+    expect(standing(item, { mode: "off" } as never)).toBe("Selected");
     expect(standing(item, { mode: "paper", paused: ["halal-etf-trend"] } as never)).toBe("Paused");
     expect(
       standing({ ...(item as object), active: false, streak: 4 } as never, { paused: [] } as never),

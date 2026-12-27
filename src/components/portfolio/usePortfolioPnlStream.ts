@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { components } from "../../api/schema";
-import { positionRows, type Row } from "../../views/Dashboard";
 import {
   appendIntradayPnlTick,
   buildPositionPnlData,
@@ -10,6 +9,7 @@ import {
   type PositionPnlItem,
   summarizePortfolioPnl,
 } from "./portfolioMetrics";
+import { positionRows, type Row } from "./positionModel";
 
 type ApiPosition = components["schemas"]["Position"];
 

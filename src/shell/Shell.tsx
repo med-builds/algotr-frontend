@@ -1,13 +1,9 @@
-import { Button, Callout } from "@blueprintjs/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, Callout, ProgressBar } from "@blueprintjs/core";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { ErrorBoundary } from "../components/ErrorBoundary";
-import { CopilotDrawer } from "../components/intelligence/CopilotDrawer";
-import { EvaluateDecisionDialog } from "../components/intelligence/DecisionDetail";
-import { SymbolDrawer } from "../components/SymbolDrawer";
 import { WorkspaceTabs } from "../components/WorkspaceTabs";
 import { normalizeSymbol } from "../forms/validation";
-import { OrderTicket } from "../views/OrderTicket";
 import { useCommand, useFocusedSymbol } from "./commands";
 import { useDensity } from "./density";
 import { EnvTint } from "./EnvTint";
@@ -20,6 +16,23 @@ import { SymbolDrawerContext } from "./symbolDrawer";
 import { TopBar } from "./TopBar";
 import { ThemeActionContext, ThemeContext, useTheme } from "./theme";
 import { TicketContext, type TicketStart } from "./ticket";
+
+const CopilotDrawer = lazy(() =>
+  import("../components/intelligence/CopilotDrawer").then(({ CopilotDrawer }) => ({
+    default: CopilotDrawer,
+  })),
+);
+const EvaluateDecisionDialog = lazy(() =>
+  import("../components/intelligence/DecisionDetail").then(({ EvaluateDecisionDialog }) => ({
+    default: EvaluateDecisionDialog,
+  })),
+);
+const SymbolDrawer = lazy(() =>
+  import("../components/SymbolDrawer").then(({ SymbolDrawer }) => ({ default: SymbolDrawer })),
+);
+const OrderTicket = lazy(() =>
+  import("../views/OrderTicket").then(({ OrderTicket }) => ({ default: OrderTicket })),
+);
 
 export function Shell() {
   const [theme, toggleTheme, setTheme] = useTheme();
@@ -48,11 +61,11 @@ export function Shell() {
     }
   }, [pathname]);
 
-  const [ticket, setTicket] = useState(false);
-  const [copilotOpen, setCopilotOpen] = useState(false);
-  const [evalOpen, setEvalOpen] = useState(false);
+  const [ticket, setTicket] = useState<boolean | null>(null);
+  const [copilotOpen, setCopilotOpen] = useState<boolean | null>(null);
+  const [evalOpen, setEvalOpen] = useState<boolean | null>(null);
   const [start, setStart] = useState<TicketStart>();
-  const [inspectedSymbol, setInspectedSymbol] = useState<string | null>(null);
+  const [inspectedSymbol, setInspectedSymbol] = useState<string | null | undefined>(undefined);
   const focused = useFocusedSymbol();
   useCommand("copilot", () => setCopilotOpen(true));
   useCommand("evaluate-decision", () => setEvalOpen(true));
@@ -126,14 +139,29 @@ export function Shell() {
                 {!phone ? <span>Zone: {zone}</span> : null}
                 {!phone ? <span>Ctrl+K Command palette · Esc×2 Kill switch</span> : null}
               </footer>
-              <SymbolDrawer symbol={inspectedSymbol} onClose={() => setInspectedSymbol(null)} />
-              <CopilotDrawer isOpen={copilotOpen} onClose={() => setCopilotOpen(false)} />
-              <EvaluateDecisionDialog
-                isOpen={evalOpen}
-                onClose={() => setEvalOpen(false)}
-                initialSymbol={focused}
-              />
-              <OrderTicket isOpen={ticket} onClose={() => setTicket(false)} initial={start} />
+              <ErrorBoundary>
+                <Suspense fallback={<ProgressBar className="route-progress" intent="primary" />}>
+                  {inspectedSymbol !== undefined ? (
+                    <SymbolDrawer
+                      symbol={inspectedSymbol}
+                      onClose={() => setInspectedSymbol(null)}
+                    />
+                  ) : null}
+                  {copilotOpen !== null ? (
+                    <CopilotDrawer isOpen={copilotOpen} onClose={() => setCopilotOpen(false)} />
+                  ) : null}
+                  {evalOpen !== null ? (
+                    <EvaluateDecisionDialog
+                      isOpen={evalOpen}
+                      onClose={() => setEvalOpen(false)}
+                      initialSymbol={focused}
+                    />
+                  ) : null}
+                  {ticket !== null ? (
+                    <OrderTicket isOpen={ticket} onClose={() => setTicket(false)} initial={start} />
+                  ) : null}
+                </Suspense>
+              </ErrorBoundary>
             </div>
           </SymbolDrawerContext.Provider>
         </TicketContext.Provider>

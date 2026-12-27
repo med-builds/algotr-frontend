@@ -1,19 +1,8 @@
 import { SegmentedControl } from "@blueprintjs/core";
-import type { ColDef } from "ag-grid-community";
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { Link } from "react-router";
 import { api } from "../api/client";
 import { useAccountQuery, useOpenOrdersQuery, usePositionsQuery } from "../api/queries";
-import type { components } from "../api/schema";
-import {
-  moneyCell,
-  numClass,
-  percentCell,
-  quantityCell,
-  signedMoneyCell,
-  signedPercentCell,
-  toneClass,
-} from "../components/cells";
 import { Disclosure } from "../components/Disclosure";
 import { ActionInbox } from "../components/desk/ActionInbox";
 import { AutopilotOverview } from "../components/desk/AutopilotOverview";
@@ -22,11 +11,9 @@ import { Readiness } from "../components/desk/Readiness";
 import { RiskStatusStrip } from "../components/desk/RiskStatusStrip";
 import type { Mark, Point } from "../components/EquityChart";
 import { Figure } from "../components/Figure";
-import { Grid } from "../components/Grid";
 import { PageHeader } from "../components/PageHeader";
-import { PortfolioPnlChart } from "../components/portfolio/PortfolioPnlChart";
-import { PortfolioPnlHeatmap } from "../components/portfolio/PortfolioPnlHeatmap";
 import { computeLiveEquityFromStream, type Period } from "../components/portfolio/portfolioMetrics";
+import { POSITION_COLUMNS, type Row } from "../components/portfolio/positionModel";
 import { StreamingEquityChart } from "../components/portfolio/StreamingEquityChart";
 import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlStream";
 import { SectionCard } from "../components/SectionCard";
@@ -38,7 +25,19 @@ import { useDark } from "../shell/theme";
 import { useStream } from "../stream/store";
 import { Recovery } from "./Recovery";
 
-type Position = components["schemas"]["Position"];
+const HoldingsGrid = lazy(() =>
+  import("../components/Grid").then(({ Grid }) => ({ default: Grid<Row> })),
+);
+const PortfolioPnlChart = lazy(() =>
+  import("../components/portfolio/PortfolioPnlChart").then(({ PortfolioPnlChart }) => ({
+    default: PortfolioPnlChart,
+  })),
+);
+const PortfolioPnlHeatmap = lazy(() =>
+  import("../components/portfolio/PortfolioPnlHeatmap").then(({ PortfolioPnlHeatmap }) => ({
+    default: PortfolioPnlHeatmap,
+  })),
+);
 const BARS: Record<Period, { timeframe: "5Min" | "1Hour" | "1Day"; limit: number; days: number }> =
   {
     "1D": { timeframe: "5Min", limit: 100, days: 1 },
@@ -48,94 +47,6 @@ const BARS: Record<Period, { timeframe: "5Min" | "1Hour" | "1Day"; limit: number
     "1A": { timeframe: "1Day", limit: 260, days: 366 },
   };
 const OPEN = ["new", "accepted", "partially_filled", "held", "pending_new"];
-
-export interface Row extends Position {
-  price: number;
-  value: number;
-  weight: number;
-  gain_pct: number | null;
-}
-
-export function positionRows(
-  positions: Position[],
-  equity: number,
-  quotes: Record<string, { bid_price: number; ask_price: number }>,
-): Row[] {
-  return positions
-    .filter((position) => Math.abs(position.market_value) >= 0.01)
-    .map((position) => {
-      const quote = quotes[position.symbol] ?? quotes[position.symbol.replace(/USD$/, "/USD")];
-      const live =
-        quote && quote.bid_price > 0 && quote.ask_price > 0
-          ? (quote.bid_price + quote.ask_price) / 2
-          : null;
-      const price = live ?? position.current_price;
-      const value = position.qty * price;
-      const cost = position.qty * position.avg_entry_price;
-      return {
-        ...position,
-        price,
-        value,
-        unrealized_pl: value - cost,
-        weight: equity ? value / equity : 0,
-        gain_pct: cost ? (value - cost) / cost : null,
-      };
-    })
-    .sort((a, b) => b.value - a.value);
-}
-
-export const POSITION_COLUMNS: ColDef<Row>[] = [
-  { field: "symbol", headerName: "Symbol", pinned: "left", minWidth: 90 },
-  {
-    field: "qty",
-    headerName: "Qty",
-    valueFormatter: quantityCell,
-    cellClass: numClass,
-    type: "rightAligned",
-  },
-  {
-    field: "avg_entry_price",
-    headerName: "Avg cost",
-    valueFormatter: moneyCell,
-    cellClass: numClass,
-    type: "rightAligned",
-  },
-  {
-    field: "price",
-    headerName: "Price",
-    valueFormatter: moneyCell,
-    cellClass: numClass,
-    type: "rightAligned",
-  },
-  {
-    field: "value",
-    headerName: "Value",
-    valueFormatter: moneyCell,
-    cellClass: numClass,
-    type: "rightAligned",
-  },
-  {
-    field: "unrealized_pl",
-    headerName: "P&L",
-    valueFormatter: signedMoneyCell,
-    cellClass: toneClass,
-    type: "rightAligned",
-  },
-  {
-    field: "gain_pct",
-    headerName: "P&L %",
-    valueFormatter: signedPercentCell,
-    cellClass: toneClass,
-    type: "rightAligned",
-  },
-  {
-    field: "weight",
-    headerName: "Weight",
-    valueFormatter: percentCell,
-    cellClass: numClass,
-    type: "rightAligned",
-  },
-];
 
 export function dailyMarks(
   fills: { time: string; side: "buy" | "sell"; symbol: string }[],
@@ -297,106 +208,108 @@ export function Dashboard() {
             <Link to="/command-center">View activity</Link>
           </section>
           <Disclosure title="Portfolio details and risk metrics">
-            {displayEquity != null &&
-            displayDayPl != null &&
-            data?.last_equity != null &&
-            positions.data &&
-            !positions.isError &&
-            !account.isError ? (
-              <RiskStatusStrip
-                equity={displayEquity}
-                invested={invested}
-                dayPl={displayDayPl}
-                lastEquity={data.last_equity}
-              />
-            ) : (
-              <p className="caption muted m-0">Portfolio risk measurements unavailable.</p>
-            )}
-            <SectionCard
-              id="holdings-overview"
-              title={holdingsView === "pnl" ? "Portfolio P&L breakdown" : "Top positions"}
-              actions={
-                <>
-                  <SegmentedControl
-                    small
-                    aria-label="Holdings view"
-                    value={holdingsView}
-                    onValueChange={(value) => setHoldingsView(value as "pnl" | "positions")}
-                    options={[
-                      { label: "P&L breakdown", value: "pnl" },
-                      { label: `Top positions (${rows.length})`, value: "positions" },
-                    ]}
-                  />
-                  <Link to="/positions" className="chart-link">
-                    All positions
-                  </Link>
-                </>
-              }
-            >
-              {positions.isLoading && rows.length === 0 ? (
-                <StateView state="loading" rows={3} title="Loading positions" />
-              ) : positions.isError && rows.length === 0 ? (
-                <StateView
-                  state="unavailable"
-                  message="Positions unavailable while broker connection is offline."
-                  onRetry={() => positions.refetch()}
+            <Suspense fallback={<StateView state="loading" rows={2} />}>
+              {displayEquity != null &&
+              displayDayPl != null &&
+              data?.last_equity != null &&
+              positions.data &&
+              !positions.isError &&
+              !account.isError ? (
+                <RiskStatusStrip
+                  equity={displayEquity}
+                  invested={invested}
+                  dayPl={displayDayPl}
+                  lastEquity={data.last_equity}
                 />
-              ) : holdingsView === "pnl" ? (
-                rows.length === 0 ? (
+              ) : (
+                <p className="caption muted m-0">Portfolio risk measurements unavailable.</p>
+              )}
+              <SectionCard
+                id="holdings-overview"
+                title={holdingsView === "pnl" ? "Portfolio P&L breakdown" : "Top positions"}
+                actions={
+                  <>
+                    <SegmentedControl
+                      small
+                      aria-label="Holdings view"
+                      value={holdingsView}
+                      onValueChange={(value) => setHoldingsView(value as "pnl" | "positions")}
+                      options={[
+                        { label: "P&L breakdown", value: "pnl" },
+                        { label: `Top positions (${rows.length})`, value: "positions" },
+                      ]}
+                    />
+                    <Link to="/positions" className="chart-link">
+                      All positions
+                    </Link>
+                  </>
+                }
+              >
+                {positions.isLoading && rows.length === 0 ? (
+                  <StateView state="loading" rows={3} title="Loading positions" />
+                ) : positions.isError && rows.length === 0 ? (
+                  <StateView
+                    state="unavailable"
+                    message="Positions unavailable while broker connection is offline."
+                    onRetry={() => positions.refetch()}
+                  />
+                ) : holdingsView === "pnl" ? (
+                  rows.length === 0 ? (
+                    <StateView
+                      state="empty"
+                      icon="th-list"
+                      message="No open positions in this account."
+                    />
+                  ) : (
+                    <PortfolioPnlChart
+                      compact
+                      embedded
+                      items={pnlStream.items}
+                      summary={pnlStream.summary}
+                      dark={dark}
+                      simulated={false}
+                      paused={pnlStream.paused}
+                      onSelectSymbol={(symbol) => openSymbol(symbol)}
+                    />
+                  )
+                ) : rows.length === 0 ? (
                   <StateView
                     state="empty"
                     icon="th-list"
                     message="No open positions in this account."
                   />
                 ) : (
-                  <PortfolioPnlChart
-                    compact
-                    embedded
-                    items={pnlStream.items}
-                    summary={pnlStream.summary}
-                    dark={dark}
-                    simulated={false}
-                    paused={pnlStream.paused}
-                    onSelectSymbol={(symbol) => openSymbol(symbol)}
-                  />
-                )
-              ) : rows.length === 0 ? (
-                <StateView
-                  state="empty"
-                  icon="th-list"
-                  message="No open positions in this account."
+                  <>
+                    <HoldingsGrid
+                      rows={topRows}
+                      columns={POSITION_COLUMNS}
+                      rowId={(row) => row.symbol}
+                      onRow={(row) => openSymbol(row.symbol)}
+                      empty="No positions"
+                      dark={dark}
+                      ariaLabel="Top positions"
+                    />
+                    {rows.length > topRows.length ? (
+                      <p className="muted m-0">
+                        Showing top {topRows.length} of {rows.length} positions.{" "}
+                        <Link to="/positions">View all positions</Link>
+                      </p>
+                    ) : null}
+                  </>
+                )}
+              </SectionCard>
+              {positions.data && !positions.isError && data ? (
+                <PortfolioPnlHeatmap
+                  items={pnlStream.items}
+                  summary={pnlStream.summary}
+                  dark={dark}
+                  simulated={false}
+                  paused={pnlStream.paused}
+                  onTogglePause={pnlStream.togglePause}
+                  onSelectSymbol={(symbol) => openSymbol(symbol)}
                 />
-              ) : (
-                <>
-                  <Grid
-                    rows={topRows}
-                    columns={POSITION_COLUMNS}
-                    rowId={(row) => row.symbol}
-                    onRow={(row) => openSymbol(row.symbol)}
-                    empty="No positions"
-                    dark={dark}
-                    ariaLabel="Top positions"
-                  />
-                  {rows.length > topRows.length ? (
-                    <p className="muted m-0">
-                      Showing top {topRows.length} of {rows.length} positions.{" "}
-                      <Link to="/positions">View all positions</Link>
-                    </p>
-                  ) : null}
-                </>
-              )}
-            </SectionCard>
-            {positions.data && !positions.isError && data ? (
-              <PortfolioPnlHeatmap
-                items={pnlStream.items}
-                summary={pnlStream.summary}
-                dark={dark}
-                simulated={false}
-                paused={pnlStream.paused}
-                onTogglePause={pnlStream.togglePause}
-                onSelectSymbol={(symbol) => openSymbol(symbol)}
-              />
-            ) : null}
+              ) : null}
+            </Suspense>
           </Disclosure>
           <Disclosure title="Session brief and journal">
             <DeskBrief

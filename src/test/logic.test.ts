@@ -1,9 +1,10 @@
 import { drawdown, rebased } from "../components/EquityChart";
+import { positionRows } from "../components/portfolio/positionModel";
 import { money, percent, signedMoney, signedPercent, tone } from "../format";
 import { session } from "../shell/Footer";
 import { StreamStore } from "../stream/store";
 import { forwardPromotionEvidence } from "../views/Automation";
-import { dailyMarks, positionRows } from "../views/Dashboard";
+import { dailyMarks } from "../views/Dashboard";
 import { stages } from "../views/Orders";
 import { algoOf, linkDecision, requestOf } from "../views/OrderTicket";
 import { closePhrase } from "../views/Positions";

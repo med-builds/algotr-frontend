@@ -3,8 +3,13 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Shell } from "./shell/Shell";
-import { Automation } from "./views/Automation";
-import { Dashboard } from "./views/Dashboard";
+
+const Automation = lazy(() =>
+  import("./views/Automation").then(({ Automation }) => ({ default: Automation })),
+);
+const Dashboard = lazy(() =>
+  import("./views/Dashboard").then(({ Dashboard }) => ({ default: Dashboard })),
+);
 
 const CommandCenter = lazy(() =>
   import("./views/CommandCenter").then((found) => ({ default: found.CommandCenter })),

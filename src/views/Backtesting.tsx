@@ -6,7 +6,6 @@ import {
   Icon,
   NumericInput,
   Switch,
-  Tooltip,
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
@@ -17,6 +16,7 @@ import type { components } from "../api/schema";
 import { Chart } from "../components/Chart";
 import { ChartCard } from "../components/ChartCard";
 import { numClass, percentCell, signedPercentCell, timeCell, toneClass } from "../components/cells";
+import { Disclosure } from "../components/Disclosure";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
 import { PageHeader } from "../components/PageHeader";
@@ -71,6 +71,16 @@ const PRESETS: {
   { id: "deep", label: "Deep (8 yr)", years: 8, window: [50, 250, 25], top: [1, 3] },
 ];
 
+export function backtestGate(
+  checks: readonly { passed: boolean }[],
+): "passed" | "failed" | "unknown" {
+  return checks.length === 0
+    ? "unknown"
+    : checks.every((check) => check.passed)
+      ? "passed"
+      : "failed";
+}
+
 export function variantCount(
   window: [number, number, number],
   top: [number, number] | null,
@@ -87,7 +97,7 @@ function Form() {
   const chosen = FAMILIES.find((item) => item.value === family) ?? TREND;
   const [window, setWindow] = useState<[number, number, number]>(chosen.window);
   const [top, setTop] = useState<[number, number]>([1, 2]);
-  const [years, setYears] = useState(8);
+  const [years, setYears] = useState(5);
   const [event, setEvent] = useState(false);
   const submit = api.useMutation("post", "/systematic/backtests", {
     onSuccess: () => {
@@ -128,17 +138,18 @@ function Form() {
 
   return (
     <SectionCard
-      title="New backtest"
+      title="Backtest setup"
       info="Persisted parameter sweep — every variant counts toward the deflated Sharpe trial count across all strategies."
       badge={<StatusBadge kind="dataNature" value="simulated" compact />}
       actions={
         <div className="m3-quick-chips">
           {PRESETS.map((preset) => {
+            const presetWindow = chosen.momentum ? chosen.window : preset.window;
             const isPresetActive =
               years === preset.years &&
-              window[0] === preset.window[0] &&
-              window[1] === preset.window[1] &&
-              window[2] === preset.window[2] &&
+              window[0] === presetWindow[0] &&
+              window[1] === presetWindow[1] &&
+              window[2] === presetWindow[2] &&
               (!chosen.momentum || (top[0] === preset.top[0] && top[1] === preset.top[1]));
             return (
               <Button
@@ -148,7 +159,7 @@ function Form() {
                 active={isPresetActive}
                 onClick={() => {
                   setYears(preset.years);
-                  setWindow(preset.window);
+                  setWindow(presetWindow);
                   setTop(preset.top);
                 }}
               >
@@ -168,135 +179,146 @@ function Form() {
             options={FAMILIES.map(({ value, label }) => ({ value, label }))}
           />
         </FormGroup>
-        <FormGroup
-          label="Years"
-          labelFor="bt-years"
-          helperText={boundsErrors.years ?? "2–8 years"}
-          intent={boundsErrors.years ? "danger" : "none"}
-          className="m-0"
-        >
-          <NumericInput
-            id="bt-years"
-            min={2}
-            max={8}
-            value={years}
-            intent={boundsErrors.years ? "danger" : "none"}
-            aria-invalid={Boolean(boundsErrors.years)}
-            onValueChange={(value) => Number.isFinite(value) && setYears(value)}
-            className="field-xs"
-          />
-        </FormGroup>
-        <FormGroup
-          label="Window (days)"
-          helperText={windowError ?? "10–252 days"}
-          intent={windowError ? "danger" : "none"}
-          className="m-0"
-        >
-          <div className="inline-actions">
-            <div className="m3-quick-field">
-              <label htmlFor="bt-win-from" className="m3-sublabel">
-                From
-              </label>
-              <NumericInput
-                id="bt-win-from"
-                min={10}
-                max={252}
-                value={window[0]}
-                intent={boundsErrors.windowFrom ? "danger" : "none"}
-                aria-invalid={Boolean(boundsErrors.windowFrom)}
-                onValueChange={set(0)}
-                className="field-xs"
-              />
-            </div>
-            <div className="m3-quick-field">
-              <label htmlFor="bt-win-to" className="m3-sublabel">
-                To
-              </label>
-              <NumericInput
-                id="bt-win-to"
-                min={10}
-                max={252}
-                value={window[1]}
-                intent={boundsErrors.windowTo ? "danger" : "none"}
-                aria-invalid={Boolean(boundsErrors.windowTo)}
-                onValueChange={set(1)}
-                className="field-xs"
-              />
-            </div>
-            <div className="m3-quick-field">
-              <label htmlFor="bt-win-step" className="m3-sublabel">
-                Step
-              </label>
-              <NumericInput
-                id="bt-win-step"
-                min={1}
-                value={window[2]}
-                intent={boundsErrors.windowStep ? "danger" : "none"}
-                aria-invalid={Boolean(boundsErrors.windowStep)}
-                onValueChange={set(2)}
-                className="field-xs"
-              />
-            </div>
-          </div>
-        </FormGroup>
-        {chosen.momentum ? (
+      </div>
+      <p className="muted m-0">
+        {years} years · {window[0]}–{window[1]} day lookbacks · {count} variants
+        {event ? " · Nautilus diagnostic" : ""}
+      </p>
+      <Disclosure title="Advanced sweep parameters">
+        <div className="form-row form-row-top">
           <FormGroup
-            label="Funds held"
-            helperText={topError ?? "1–3 funds"}
-            intent={topError ? "danger" : "none"}
+            label="Years"
+            labelFor="bt-years"
+            helperText={boundsErrors.years ?? "2–8 years"}
+            intent={boundsErrors.years ? "danger" : "none"}
+            className="m-0"
+          >
+            <NumericInput
+              id="bt-years"
+              min={2}
+              max={8}
+              value={years}
+              intent={boundsErrors.years ? "danger" : "none"}
+              aria-invalid={Boolean(boundsErrors.years)}
+              onValueChange={(value) => Number.isFinite(value) && setYears(value)}
+              className="field-xs"
+            />
+          </FormGroup>
+          <FormGroup
+            label="Window (days)"
+            helperText={windowError ?? "10–252 days"}
+            intent={windowError ? "danger" : "none"}
             className="m-0"
           >
             <div className="inline-actions">
               <div className="m3-quick-field">
-                <label htmlFor="bt-top-from" className="m3-sublabel">
-                  Min
+                <label htmlFor="bt-win-from" className="m3-sublabel">
+                  From
                 </label>
                 <NumericInput
-                  id="bt-top-from"
-                  min={1}
-                  max={3}
-                  value={top[0]}
-                  intent={boundsErrors.topFrom ? "danger" : "none"}
-                  aria-invalid={Boolean(boundsErrors.topFrom)}
-                  onValueChange={(v) => Number.isFinite(v) && setTop([v, top[1]])}
+                  id="bt-win-from"
+                  min={10}
+                  max={252}
+                  value={window[0]}
+                  intent={boundsErrors.windowFrom ? "danger" : "none"}
+                  aria-invalid={Boolean(boundsErrors.windowFrom)}
+                  onValueChange={set(0)}
                   className="field-xs"
                 />
               </div>
               <div className="m3-quick-field">
-                <label htmlFor="bt-top-to" className="m3-sublabel">
-                  Max
+                <label htmlFor="bt-win-to" className="m3-sublabel">
+                  To
                 </label>
                 <NumericInput
-                  id="bt-top-to"
+                  id="bt-win-to"
+                  min={10}
+                  max={252}
+                  value={window[1]}
+                  intent={boundsErrors.windowTo ? "danger" : "none"}
+                  aria-invalid={Boolean(boundsErrors.windowTo)}
+                  onValueChange={set(1)}
+                  className="field-xs"
+                />
+              </div>
+              <div className="m3-quick-field">
+                <label htmlFor="bt-win-step" className="m3-sublabel">
+                  Step
+                </label>
+                <NumericInput
+                  id="bt-win-step"
                   min={1}
-                  max={3}
-                  value={top[1]}
-                  intent={boundsErrors.topTo ? "danger" : "none"}
-                  aria-invalid={Boolean(boundsErrors.topTo)}
-                  onValueChange={(v) => Number.isFinite(v) && setTop([top[0], v])}
+                  value={window[2]}
+                  intent={boundsErrors.windowStep ? "danger" : "none"}
+                  aria-invalid={Boolean(boundsErrors.windowStep)}
+                  onValueChange={set(2)}
                   className="field-xs"
                 />
               </div>
             </div>
           </FormGroup>
-        ) : null}
-      </div>
-      <div className="panel-head">
-        <div>
-          {!chosen.momentum ? (
-            <Switch
-              checked={event}
-              disabled={phone}
-              onChange={() => setEvent(!event)}
-              label="Verify best in Nautilus"
+          {chosen.momentum ? (
+            <FormGroup
+              label="Funds held"
+              helperText={topError ?? "1–3 funds"}
+              intent={topError ? "danger" : "none"}
               className="m-0"
-            />
-          ) : (
-            <span className="muted caption">
-              Every variant counts toward the deflated Sharpe trial count across all strategies.
-            </span>
-          )}
+            >
+              <div className="inline-actions">
+                <div className="m3-quick-field">
+                  <label htmlFor="bt-top-from" className="m3-sublabel">
+                    Min
+                  </label>
+                  <NumericInput
+                    id="bt-top-from"
+                    min={1}
+                    max={3}
+                    value={top[0]}
+                    intent={boundsErrors.topFrom ? "danger" : "none"}
+                    aria-invalid={Boolean(boundsErrors.topFrom)}
+                    onValueChange={(v) => Number.isFinite(v) && setTop([v, top[1]])}
+                    className="field-xs"
+                  />
+                </div>
+                <div className="m3-quick-field">
+                  <label htmlFor="bt-top-to" className="m3-sublabel">
+                    Max
+                  </label>
+                  <NumericInput
+                    id="bt-top-to"
+                    min={1}
+                    max={3}
+                    value={top[1]}
+                    intent={boundsErrors.topTo ? "danger" : "none"}
+                    aria-invalid={Boolean(boundsErrors.topTo)}
+                    onValueChange={(v) => Number.isFinite(v) && setTop([top[0], v])}
+                    className="field-xs"
+                  />
+                </div>
+              </div>
+            </FormGroup>
+          ) : null}
         </div>
+        <div>
+          <div>
+            {!chosen.momentum ? (
+              <Switch
+                checked={event}
+                disabled={phone}
+                onChange={() => setEvent(!event)}
+                label="Run Nautilus historical diagnostic"
+                className="m-0"
+              />
+            ) : (
+              <span className="muted caption">
+                Every variant counts toward the deflated Sharpe trial count across all strategies.
+              </span>
+            )}
+          </div>
+        </div>
+      </Disclosure>
+      <div className="panel-head">
+        <span className="muted caption">Research only; variants do not place orders.</span>
         {!phone ? (
           <Button
             intent="primary"
@@ -511,10 +533,49 @@ function Result({
   }
 
   const heat = run.heatmap;
-  const passed = run.checks.every((check) => check.passed);
+  const gate = backtestGate(run.checks);
+  const passed = gate === "passed";
 
   return (
     <div className="stack">
+      <SectionCard
+        title="Research checks"
+        badge={
+          <StatusBadge
+            kind="risk"
+            value={run.checks.length === 0 ? "unknown" : passed ? "normal" : "critical"}
+            label={
+              run.checks.length === 0
+                ? "Unverified"
+                : passed
+                  ? "All recorded checks passed"
+                  : "Checks failed"
+            }
+            compact
+          />
+        }
+      >
+        <div className="stack-xs">
+          {run.checks.map((check) => (
+            <div key={check.name} className="inline-actions">
+              <Icon
+                icon={check.passed ? "tick" : "cross"}
+                size={14}
+                className={check.passed ? "status-icon-gain" : "status-icon-loss"}
+              />
+              <span>{check.name}</span>
+            </div>
+          ))}
+          {!passed ? (
+            <p className="muted m-0">
+              {run.checks.length === 0
+                ? "No checks recorded."
+                : "The best variant does not pass every check."}
+            </p>
+          ) : null}
+        </div>
+        <p className="muted m-0">These results are historical research, not a trading approval.</p>
+      </SectionCard>
       <ChartCard
         title={`Best: ${run.best}, ${run.start} to ${run.end}, ${run.trials} trials counted`}
         subtitle={`Historical simulation (${run.request.family}) from ${run.start} through ${run.end}`}
@@ -525,11 +586,6 @@ function Result({
             <Button small minimal icon="refresh" loading={refreshing} onClick={onRefresh}>
               Refresh
             </Button>
-            <Tooltip content="Rules are fixed: a variant never trades. The catalog's rule trades once its lifecycle reaches canary.">
-              <Button small disabled icon="arrow-up">
-                Promote to paper trading
-              </Button>
-            </Tooltip>
           </div>
         }
       >
@@ -560,142 +616,131 @@ function Result({
             ],
           }}
         />
-        <div className="stack-xs">
-          {run.checks.map((check) => (
-            <div key={check.name} className="inline-actions">
-              <Icon
-                icon={check.passed ? "tick" : "cross"}
-                size={14}
-                className={check.passed ? "status-icon-gain" : "status-icon-loss"}
-              />
-              <span>{check.name}</span>
-            </div>
-          ))}
-          {!passed ? (
-            <p className="muted m-0">The best variant does not pass every check.</p>
-          ) : null}
-        </div>
       </ChartCard>
 
-      <div className="grid-2-wide">
-        <SectionCard
-          title="Variants"
-          badge={<StatusBadge kind="dataNature" value="historical" compact />}
-        >
-          <Grid
-            rows={run.variants}
-            columns={VARIANTS}
-            rowId={(row) => row.label}
-            height={300}
-            dark={dark}
-            ariaLabel="Backtest parameter variants"
-          />
-        </SectionCard>
-
-        <ChartCard
-          title="Sharpe by parameters"
-          info="Parameter sweep surface across lookback window and holdings count."
-          dataNature="historical"
-          asOf={run.end ?? undefined}
-        >
-          {heat ? (
-            <Chart
-              label="Sharpe ratio by window and funds held"
-              height={Math.max(140, 60 + heat.tops.length * 40)}
-              option={{
-                tooltip: {
-                  formatter: (p: unknown) => {
-                    const v = (p as { value: [number, number, number] }).value;
-                    return `${heat.windows[v[0]]} days, top ${heat.tops[v[1]]}: ${v[2]?.toFixed(2)}`;
-                  },
-                },
-                grid: { left: 8, right: 16, top: 8, bottom: 48, containLabel: true },
-                xAxis: { type: "category", data: heat.windows.map(String), name: "Window" },
-                yAxis: { type: "category", data: heat.tops.map((top) => `top ${top}`) },
-                visualMap: {
-                  min: Math.min(...heat.sharpe.flat().filter((v): v is number => v != null)),
-                  max: Math.max(...heat.sharpe.flat().filter((v): v is number => v != null)),
-                  orient: "horizontal",
-                  left: "center",
-                  bottom: 0,
-                  itemHeight: 120,
-                  inRange: { color: [colors.surfaceHigh, colors.accent] },
-                  textStyle: { color: colors.muted },
-                },
-                series: [
-                  {
-                    type: "heatmap",
-                    label: {
-                      show: true,
-                      formatter: (p: unknown) =>
-                        (p as { value: number[] }).value[2]?.toFixed(2) ?? "",
-                    },
-                    data: heat.sharpe.flatMap((row, y) => row.map((value, x) => [x, y, value])),
-                  },
-                ],
-              }}
+      <Disclosure title="Parameter variants and sensitivity">
+        <div className="grid-2-wide">
+          <SectionCard
+            title="Variants"
+            badge={<StatusBadge kind="dataNature" value="historical" compact />}
+          >
+            <Grid
+              rows={run.variants}
+              columns={VARIANTS}
+              rowId={(row) => row.label}
+              height={300}
+              dark={dark}
+              ariaLabel="Backtest parameter variants"
             />
-          ) : (
-            <p className="muted m-0">No parameter heatmap available for this rule family.</p>
-          )}
-        </ChartCard>
-      </div>
+          </SectionCard>
 
-      <div className="grid-2">
+          <ChartCard
+            title="Sharpe by parameters"
+            info="Parameter sweep surface across lookback window and holdings count."
+            dataNature="historical"
+            asOf={run.end ?? undefined}
+          >
+            {heat ? (
+              <Chart
+                label="Sharpe ratio by window and funds held"
+                height={Math.max(140, 60 + heat.tops.length * 40)}
+                option={{
+                  tooltip: {
+                    formatter: (p: unknown) => {
+                      const v = (p as { value: [number, number, number] }).value;
+                      return `${heat.windows[v[0]]} days, top ${heat.tops[v[1]]}: ${v[2]?.toFixed(2)}`;
+                    },
+                  },
+                  grid: { left: 8, right: 16, top: 8, bottom: 48, containLabel: true },
+                  xAxis: { type: "category", data: heat.windows.map(String), name: "Window" },
+                  yAxis: { type: "category", data: heat.tops.map((top) => `top ${top}`) },
+                  visualMap: {
+                    min: Math.min(...heat.sharpe.flat().filter((v): v is number => v != null)),
+                    max: Math.max(...heat.sharpe.flat().filter((v): v is number => v != null)),
+                    orient: "horizontal",
+                    left: "center",
+                    bottom: 0,
+                    itemHeight: 120,
+                    inRange: { color: [colors.surfaceHigh, colors.accent] },
+                    textStyle: { color: colors.muted },
+                  },
+                  series: [
+                    {
+                      type: "heatmap",
+                      label: {
+                        show: true,
+                        formatter: (p: unknown) =>
+                          (p as { value: number[] }).value[2]?.toFixed(2) ?? "",
+                      },
+                      data: heat.sharpe.flatMap((row, y) => row.map((value, x) => [x, y, value])),
+                    },
+                  ],
+                }}
+              />
+            ) : (
+              <p className="muted m-0">No parameter heatmap available for this rule family.</p>
+            )}
+          </ChartCard>
+        </div>
+      </Disclosure>
+      <Disclosure title="Walk-forward testing and bias controls">
+        <div className="grid-2">
+          <SectionCard
+            title="Walk-forward folds of the best"
+            badge={<StatusBadge kind="dataNature" value="historical" compact />}
+          >
+            <Grid
+              rows={run.folds}
+              columns={foldCols}
+              rowId={(row) => row.start}
+              dark={dark}
+              ariaLabel="Walk-forward folds"
+            />
+          </SectionCard>
+
+          <SectionCard title="Bias controls">
+            {run.bias.map((item) => (
+              <div key={item.name} className="inline-actions">
+                <Icon
+                  icon={item.applied ? "tick" : item.applied === false ? "cross" : "minus"}
+                  size={14}
+                  className={
+                    item.applied
+                      ? "status-icon-gain"
+                      : item.applied === false
+                        ? "status-icon-loss"
+                        : "status-icon-muted"
+                  }
+                />
+                <span>
+                  <strong>{item.name}</strong> <span className="muted">· {item.detail}</span>
+                </span>
+              </div>
+            ))}
+            {run.event ? (
+              <p className="num m-0">
+                Nautilus: CAGR {percent(run.event.event.cagr)} against{" "}
+                {percent(run.event.vector.cagr)} vectorised, gap {signedPercent(run.event.cagr_gap)}{" "}
+                a year
+              </p>
+            ) : null}
+          </SectionCard>
+        </div>
+      </Disclosure>
+      <Disclosure title="Historical trades">
         <SectionCard
-          title="Walk-forward folds of the best"
+          title={`Trades of the best, ${run.trades.length}`}
           badge={<StatusBadge kind="dataNature" value="historical" compact />}
         >
           <Grid
-            rows={run.folds}
-            columns={foldCols}
-            rowId={(row) => row.start}
+            rows={recentTrades}
+            columns={tradeCols}
+            rowId={(row) => `${row.entry}-${row.exit}`}
             dark={dark}
-            ariaLabel="Walk-forward folds"
+            ariaLabel="Backtest trades of the best variant"
           />
         </SectionCard>
-
-        <SectionCard title="Bias controls">
-          {run.bias.map((item) => (
-            <div key={item.name} className="inline-actions">
-              <Icon
-                icon={item.applied ? "tick" : item.applied === false ? "cross" : "minus"}
-                size={14}
-                className={
-                  item.applied
-                    ? "status-icon-gain"
-                    : item.applied === false
-                      ? "status-icon-loss"
-                      : "status-icon-muted"
-                }
-              />
-              <span>
-                <strong>{item.name}</strong> <span className="muted">· {item.detail}</span>
-              </span>
-            </div>
-          ))}
-          {run.event ? (
-            <p className="num m-0">
-              Nautilus: CAGR {percent(run.event.event.cagr)} against{" "}
-              {percent(run.event.vector.cagr)} vectorised, gap {signedPercent(run.event.cagr_gap)} a
-              year
-            </p>
-          ) : null}
-        </SectionCard>
-      </div>
-
-      <SectionCard
-        title={`Trades of the best, ${run.trades.length}`}
-        badge={<StatusBadge kind="dataNature" value="historical" compact />}
-      >
-        <Grid
-          rows={recentTrades}
-          columns={tradeCols}
-          rowId={(row) => `${row.entry}-${row.exit}`}
-          dark={dark}
-          ariaLabel="Backtest trades of the best variant"
-        />
-      </SectionCard>
+      </Disclosure>
     </div>
   );
 }
@@ -710,10 +755,10 @@ export function Backtesting() {
         : false,
   });
   const [chosen, setChosen] = useState<string | null>(null);
-  const all = runs.data ?? [];
+  const all = runs.isError ? [] : (runs.data ?? []);
   const selectedId = (all.find((run) => run.id === chosen) ?? all[0])?.id ?? "";
   const runDetail = useBacktestRunQuery(selectedId, Boolean(selectedId));
-  const current = runDetail.data ?? all.find((run) => run.id === selectedId) ?? all[0];
+  const current = runDetail.isError ? undefined : runDetail.data;
 
   return (
     <div className="stack">
@@ -734,7 +779,11 @@ export function Backtesting() {
           viewport.
         </Callout>
       ) : null}
-      <Form />
+      {!phone ? (
+        <Disclosure title="New backtest">
+          <Form />
+        </Disclosure>
+      ) : null}
       <SectionCard
         title="Runs"
         badge={<StatusBadge kind="dataNature" value="historical" compact />}
@@ -756,12 +805,16 @@ export function Backtesting() {
           />
         </Loadable>
       </SectionCard>
-      {current ? (
-        <Result
-          run={current}
-          onRefresh={() => void runDetail.refetch()}
-          refreshing={runDetail.isFetching}
-        />
+      {selectedId ? (
+        <Loadable query={runDetail} isEmpty={!current} empty="No run details available">
+          {current ? (
+            <Result
+              run={current}
+              onRefresh={() => void runDetail.refetch()}
+              refreshing={runDetail.isFetching}
+            />
+          ) : null}
+        </Loadable>
       ) : null}
     </div>
   );

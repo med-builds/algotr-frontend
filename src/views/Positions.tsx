@@ -39,6 +39,7 @@ import {
 import { Loadable } from "../components/Loadable";
 import { PageHeader } from "../components/PageHeader";
 import { PortfolioPnlChart } from "../components/portfolio/PortfolioPnlChart";
+import { POSITION_COLUMNS, type Row } from "../components/portfolio/positionModel";
 import { usePortfolioPnlStream } from "../components/portfolio/usePortfolioPnlStream";
 import { SectionCard } from "../components/SectionCard";
 import { StateView } from "../components/StateView";
@@ -57,7 +58,6 @@ import { useDark } from "../shell/theme";
 import { quoteStale } from "../stream/fresh";
 import { useStream } from "../stream/store";
 import { notifySuccess } from "../toaster";
-import { POSITION_COLUMNS, type Row } from "./Dashboard";
 import { Sizing } from "./Sizing";
 
 type Method = "fifo" | "average" | "specific";

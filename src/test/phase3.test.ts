@@ -1,5 +1,5 @@
 import { toCsv } from "../csv";
-import { variantCount } from "../views/Backtesting";
+import { backtestGate, variantCount } from "../views/Backtesting";
 import { limitThreshold, limitValue } from "../views/Risk";
 
 describe("phase 3 helpers", () => {
@@ -7,6 +7,12 @@ describe("phase 3 helpers", () => {
     expect(variantCount([100, 250, 25], null)).toBe(7);
     expect(variantCount([63, 252, 63], [1, 2])).toBe(8);
     expect(variantCount([200, 100, 10], null)).toBe(0);
+  });
+
+  it("does not interpret missing backtest evidence as a pass", () => {
+    expect(backtestGate([])).toBe("unknown");
+    expect(backtestGate([{ passed: true }, { passed: false }])).toBe("failed");
+    expect(backtestGate([{ passed: true }])).toBe("passed");
   });
 
   it("writes a limit in its own unit", () => {

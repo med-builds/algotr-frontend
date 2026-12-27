@@ -1,11 +1,12 @@
 import { Button, HTMLSelect, HTMLTable, Tab, Tabs } from "@blueprintjs/core";
 import type { ColDef } from "ag-grid-community";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { api } from "../api/client";
 import { useAutomationQuery, useDecisionsQuery } from "../api/queries";
 import type { components } from "../api/schema";
 import { Chart } from "../components/Chart";
 import { ChartCard } from "../components/ChartCard";
+import { Disclosure } from "../components/Disclosure";
 import { PanelTitle } from "../components/Explained";
 import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
@@ -14,8 +15,6 @@ import {
   decisionLifecycleState,
   type TradeDecision,
 } from "../components/intelligence/DecisionDetail";
-import { DigitalTwinPanel } from "../components/intelligence/DigitalTwinPanel";
-import { KnowledgeGraphPanel } from "../components/intelligence/KnowledgeGraphPanel";
 import { PortfolioMandatesPanel } from "../components/intelligence/PortfolioMandatesPanel";
 import { Loadable } from "../components/Loadable";
 import { PageHeader } from "../components/PageHeader";
@@ -26,6 +25,17 @@ import { themePalette } from "../shell/palette";
 import { usePref } from "../shell/prefs";
 import { useDark } from "../shell/theme";
 import { Storyboard } from "./Storyboard";
+
+const DigitalTwinPanel = lazy(() =>
+  import("../components/intelligence/DigitalTwinPanel").then(({ DigitalTwinPanel }) => ({
+    default: DigitalTwinPanel,
+  })),
+);
+const KnowledgeGraphPanel = lazy(() =>
+  import("../components/intelligence/KnowledgeGraphPanel").then(({ KnowledgeGraphPanel }) => ({
+    default: KnowledgeGraphPanel,
+  })),
+);
 
 type Limit = components["schemas"]["Limit"];
 
@@ -111,7 +121,7 @@ const LIMIT_COLUMNS: ColDef<Limit>[] = [
     width: 125,
     valueGetter: (p) => {
       const used = p.data?.used;
-      if (used == null) return "normal";
+      if (used == null) return "unknown";
       if (used >= 1) return "critical";
       if (used >= 0.9) return "warn";
       return "normal";
@@ -120,7 +130,14 @@ const LIMIT_COLUMNS: ColDef<Limit>[] = [
       if (!p.data) return null;
       const used = p.data.used;
       if (used == null) {
-        return <StatusBadge kind="risk" value="normal" label="Per order" compact />;
+        return (
+          <StatusBadge
+            kind="risk"
+            value="unknown"
+            label={p.data.scope === "order" ? "Per order" : "Unmeasured"}
+            compact
+          />
+        );
       }
       if (used >= 1) {
         return <StatusBadge kind="risk" value="critical" label="At cap" compact />;
@@ -191,10 +208,11 @@ const LIMIT_COLUMNS: ColDef<Limit>[] = [
 
 function KillPanel() {
   const automation = useAutomationQuery();
-  const state = automation.data?.kill_state;
-  const config = automation.data?.config;
+  const status = automation.isError ? undefined : automation.data;
+  const state = status?.kill_state;
+  const config = status?.config;
   const at = state ? STEPS.findIndex((step) => step.state === state) : -1;
-  const severe = Boolean(automation.data?.halted) || state === "defensive" || state === "flatten";
+  const severe = Boolean(status?.halted) || state === "defensive" || state === "flatten";
   const elevated = state === "watch" || state === "reduce";
   const tone = severe ? "bad" : elevated ? "warn" : "default";
   return (
@@ -205,7 +223,7 @@ function KillPanel() {
       badge={
         <StatusBadge
           kind="risk"
-          value={automation.data?.halted ? "halted" : (state ?? "normal")}
+          value={status?.halted ? "halted" : state === "watch" ? "warn" : (state ?? "unknown")}
           compact
         />
       }
@@ -227,15 +245,15 @@ function KillPanel() {
       </ol>
       {config ? (
         <p className="muted mb-0">
-          Autopilot drawdown {percent(automation.data?.book.drawdown)}: watch from{" "}
+          Autopilot drawdown {percent(status?.book.drawdown)}: watch from{" "}
           {percent(config.max_drawdown * 0.25)}, half size from{" "}
           {percent(config.max_drawdown * config.reduce_at)}, sells only from{" "}
           {percent(config.max_drawdown * 0.75)}, flatten at {percent(config.max_drawdown, 0)}.{" "}
-          {automation.data?.halted ? `Halted: ${automation.data.halted}` : ""}
+          {status?.halted ? `Halted: ${status.halted}` : ""}
         </p>
-      ) : automation.isError ? (
-        <p className="muted mb-0">Kill switch status unavailable while backend is offline.</p>
-      ) : null}
+      ) : (
+        <p className="muted mb-0">Kill switch state is unverified.</p>
+      )}
     </SectionCard>
   );
 }
@@ -280,8 +298,9 @@ export function Risk() {
   const automation = useAutomationQuery();
   const summary = api.useQuery("get", "/risk/summary", undefined, { refetchInterval: 60_000 });
   const [severity, setSeverity] = useState("all");
-  const [selectedLimit, setSelectedLimit] = useState<Limit | null>(null);
-  const data = summary.data;
+  const [selectedLimitName, setSelectedLimitName] = useState<string | null>(null);
+  const data = summary.isError ? undefined : summary.data;
+  const selectedLimit = data?.limits.find((limit) => limit.name === selectedLimitName);
   const events = (data?.events ?? []).filter(
     (event) => severity === "all" || event.severity === severity,
   );
@@ -289,12 +308,80 @@ export function Risk() {
   const accent = colors.accent;
   const sectorCap = data?.limits.find((limit) => limit.name === "Sector")?.threshold;
   const positionCap = data?.limits.find((limit) => limit.name === "Position size")?.threshold;
-  const killState = automation.data?.halted ? "halted" : (automation.data?.kill_state ?? "normal");
-  const anyLimitAtCap = (data?.limits ?? []).some((l) => l.used != null && l.used >= 1);
+  const status = automation.isError ? undefined : automation.data;
+  const killState = status?.halted
+    ? "halted"
+    : status?.kill_state === "watch"
+      ? "warn"
+      : (status?.kill_state ?? "unknown");
+  const measured = (data?.limits ?? []).filter((l) => l.used != null);
+  const anyLimitAtCap = measured.some(
+    (l) => l.used !== null && l.used !== undefined && l.used >= 1,
+  );
+  const nearCap = measured.some((l) => l.used !== null && l.used !== undefined && l.used >= 0.9);
 
   const portfolioTab = (
     <div className="stack">
-      <KillPanel />
+      {data ? (
+        <SectionCard
+          id="risk-limits"
+          title="Limits"
+          info="Deterministic pre-trade and portfolio risk thresholds."
+          badge={
+            <StatusBadge
+              kind="risk"
+              value={
+                anyLimitAtCap
+                  ? "critical"
+                  : nearCap
+                    ? "warn"
+                    : measured.length
+                      ? "normal"
+                      : "unknown"
+              }
+              label={
+                anyLimitAtCap
+                  ? "Limit reached"
+                  : nearCap
+                    ? "Near cap"
+                    : measured.length
+                      ? "No measured cap reached"
+                      : "Unverified"
+              }
+              compact
+            />
+          }
+        >
+          <Grid
+            rows={data.limits}
+            columns={LIMIT_COLUMNS}
+            rowId={(limit) => limit.name}
+            onRow={(limit) => setSelectedLimitName(limit.name)}
+            height="auto"
+            dark={dark}
+            ariaLabel="Risk limits"
+          />
+          {selectedLimit ? (
+            <div className="m3-sub-card panel-head">
+              <span className="num">
+                <strong>{selectedLimit.name}</strong>: {limitValue(selectedLimit)} / threshold{" "}
+                {limitThreshold(selectedLimit)}
+                {selectedLimit.last_triggered
+                  ? ` · last triggered ${time(selectedLimit.last_triggered)}`
+                  : ""}
+              </span>
+              <Button
+                small
+                minimal
+                icon="cross"
+                aria-label="Clear selected limit"
+                onClick={() => setSelectedLimitName(null)}
+              />
+            </div>
+          ) : null}
+        </SectionCard>
+      ) : null}
+
       {!data ? (
         <section className="panel">
           <Loadable query={summary} rows={6} isEmpty empty="No risk data">
@@ -302,7 +389,7 @@ export function Risk() {
           </Loadable>
         </section>
       ) : (
-        <>
+        <Disclosure title="Exposure, value at risk and correlations">
           <SectionCard
             id="risk-var"
             title={`Value at risk, last ${data.days} days of today's holdings`}
@@ -457,61 +544,29 @@ export function Risk() {
               )}
             </SectionCard>
           </div>
-        </>
+        </Disclosure>
       )}
-      <DigitalTwinPanel />
-      <KnowledgeGraphPanel />
+      <Disclosure title="Stress testing (Digital Twin)">
+        <Suspense fallback={<p>Loading stress testing…</p>}>
+          <DigitalTwinPanel />
+        </Suspense>
+      </Disclosure>
+      <Disclosure title="Exposure knowledge graph">
+        <Suspense fallback={<p>Loading exposure graph…</p>}>
+          <KnowledgeGraphPanel />
+        </Suspense>
+      </Disclosure>
     </div>
   );
 
   const governanceTab = (
     <div className="stack">
-      <KillPanel />
-      {data ? (
-        <SectionCard
-          id="risk-limits"
-          title="Limits"
-          info="Deterministic pre-trade and portfolio risk thresholds."
-          badge={
-            <StatusBadge
-              kind="risk"
-              value={anyLimitAtCap ? "critical" : "normal"}
-              label={anyLimitAtCap ? "Limit reached" : "Within limits"}
-              compact
-            />
-          }
-        >
-          <Grid
-            rows={data.limits}
-            columns={LIMIT_COLUMNS}
-            rowId={(limit) => limit.name}
-            onRow={(limit) => setSelectedLimit(limit)}
-            height="auto"
-            dark={dark}
-            ariaLabel="Risk limits"
-          />
-          {selectedLimit ? (
-            <div className="m3-sub-card panel-head">
-              <span className="num">
-                <strong>{selectedLimit.name}</strong>: {limitValue(selectedLimit)} / threshold{" "}
-                {limitThreshold(selectedLimit)}
-                {selectedLimit.last_triggered
-                  ? ` · last triggered ${time(selectedLimit.last_triggered)}`
-                  : ""}
-              </span>
-              <Button
-                small
-                minimal
-                icon="cross"
-                aria-label="Clear selected limit"
-                onClick={() => setSelectedLimit(null)}
-              />
-            </div>
-          ) : null}
-        </SectionCard>
-      ) : null}
       <DecisionGovernanceLog />
-      <Storyboard events={data?.events ?? []} />
+      {data ? (
+        <Disclosure title="Risk decision timeline">
+          <Storyboard events={data.events} />
+        </Disclosure>
+      ) : null}
       <section className="panel">
         <div className="panel-head">
           <PanelTitle>Risk events</PanelTitle>
@@ -528,7 +583,13 @@ export function Risk() {
             aria-label="Severity"
           />
         </div>
-        {events.length === 0 ? <p className="muted">No events</p> : null}
+        {!data ? (
+          <Loadable query={summary} isEmpty empty="Risk events are unavailable">
+            {null}
+          </Loadable>
+        ) : events.length === 0 ? (
+          <p className="muted">No events</p>
+        ) : null}
         <ul className="feed">
           {events.map((event) => (
             <li key={`${event.time}-${event.title}`}>
@@ -561,7 +622,7 @@ export function Risk() {
       <PageHeader
         title="Risk"
         glossaryKey="Risk"
-        info="Portfolio value at risk, stress Digital Twin, exposure knowledge graph, policy mandates, and deterministic limits."
+        info="Monitor guardrails, exposure and independent risk decisions."
         badges={
           <>
             <StatusBadge kind="risk" value={killState} compact />
@@ -571,15 +632,16 @@ export function Risk() {
           </>
         }
       />
+      <KillPanel />
       <Tabs
         id="risk-tabs"
         selectedTabId={tab}
         onChange={(next) => setTab(next as (typeof RISK_TABS)[number])}
         renderActiveTabPanelOnly
       >
-        <Tab id="portfolio" title="Portfolio risk & Digital Twin" panel={portfolioTab} />
-        <Tab id="mandates" title="Mandates & allocation" panel={<PortfolioMandatesPanel />} />
-        <Tab id="governance" title="Risk governance & decisions" panel={governanceTab} />
+        <Tab id="portfolio" title="Overview" panel={portfolioTab} />
+        <Tab id="mandates" title="Mandates" panel={<PortfolioMandatesPanel />} />
+        <Tab id="governance" title="Decisions & events" panel={governanceTab} />
       </Tabs>
     </div>
   );

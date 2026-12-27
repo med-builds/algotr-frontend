@@ -23,6 +23,7 @@ import { api, detail } from "../api/client";
 import { invalidateSettings } from "../api/invalidation";
 import { useAutomationQuery } from "../api/queries";
 import type { components } from "../api/schema";
+import { Disclosure } from "../components/Disclosure";
 import { PanelTitle, Th } from "../components/Explained";
 import { Loadable } from "../components/Loadable";
 import { PageHeader } from "../components/PageHeader";
@@ -74,6 +75,10 @@ const LIMITS: Field<Limits>[] = [
   { key: "correlation", label: "Correlation warning", unit: "ratio", min: 0.05, max: 1 },
   { key: "book_imbalance", label: "Coin book imbalance", unit: "ratio", min: 0, max: 1 },
 ];
+
+const PRIMARY_LIMIT_KEYS = new Set(["position_share", "daily_loss", "sector_share"]);
+const PRIMARY_LIMITS = LIMITS.filter(({ key }) => PRIMARY_LIMIT_KEYS.has(key));
+const ADVANCED_LIMITS = LIMITS.filter(({ key }) => !PRIMARY_LIMIT_KEYS.has(key));
 
 const AUTOPILOT: Field<Config>[] = [
   { key: "allocation", label: "Allocation", unit: "percent", min: 1, max: 100 },
@@ -311,7 +316,20 @@ function RiskLimits() {
       <Loadable query={limits} rows={4}>
         {draft ? (
           <>
-            <NumberFields fields={LIMITS} draft={draft} disabled={phone} onChange={setDraft} />
+            <NumberFields
+              fields={PRIMARY_LIMITS}
+              draft={draft}
+              disabled={phone}
+              onChange={setDraft}
+            />
+            <Disclosure title="Advanced risk limits">
+              <NumberFields
+                fields={ADVANCED_LIMITS}
+                draft={draft}
+                disabled={phone}
+                onChange={setDraft}
+              />
+            </Disclosure>
             <p className="muted m-0">Every manual and autopilot buy is checked against these.</p>
             {confirming && !phone ? (
               <Confirm
@@ -459,81 +477,86 @@ function Autopilot() {
                   }
                 />
               </FormGroup>
-              <FormGroup label="Engine" labelFor="engine">
-                <HTMLSelect
-                  id="engine"
-                  fill
-                  disabled={phone}
-                  value={draft.engine ?? "nautilus"}
-                  options={[
-                    { value: "nautilus", label: "Nautilus" },
-                    { value: "alpaca", label: "Alpaca orders" },
-                  ]}
-                  onChange={(event) =>
-                    setDraft({ ...draft, engine: event.currentTarget.value as Config["engine"] })
-                  }
-                />
-              </FormGroup>
             </div>
             <NumberFields fields={AUTOPILOT} draft={draft} disabled={phone} onChange={setDraft} />
-            {FLAGS.map((flag) => (
-              <Switch
-                key={flag.key}
-                disabled={phone}
-                label={flag.label}
-                checked={Boolean(draft[flag.key])}
-                onChange={() => setDraft({ ...draft, [flag.key]: !draft[flag.key] })}
-              />
-            ))}
-            <div className="settings-fields">
-              <FormGroup label="Scanner sleeve" labelFor="sleeve">
-                <HTMLSelect
-                  id="sleeve"
-                  fill
-                  disabled={phone}
-                  value={sleeve.mode ?? "off"}
-                  options={[
-                    { value: "off", label: "Off" },
-                    { value: "shadow", label: "Shadow, no orders" },
-                    { value: "trade", label: "Trade" },
-                  ]}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      sleeve: { ...sleeve, mode: event.currentTarget.value as Sleeve["mode"] },
-                    })
-                  }
-                />
-              </FormGroup>
-              <FormGroup
-                label="Sleeve share"
-                labelFor="share"
-                labelInfo="% of allocation"
-                intent={sleeveError ? "danger" : "none"}
-                helperText={sleeveError ?? "0–25 %"}
-              >
-                <NumericInput
-                  id="share"
-                  small
-                  fill
-                  disabled={phone}
-                  min={0}
-                  max={25}
-                  intent={sleeveError ? "danger" : "none"}
-                  value={sleeveSharePct}
-                  inputRef={(el) => {
-                    if (el) el.setAttribute("aria-invalid", sleeveError ? "true" : "false");
-                  }}
-                  onValueChange={(value) =>
-                    Number.isFinite(value) &&
-                    setDraft({ ...draft, sleeve: { ...sleeve, share: value / 100 } })
-                  }
-                />
-              </FormGroup>
-            </div>
             <p className="muted m-0">
-              Live trading requires server-side live mode to be enabled by an administrator.
+              Changing from off to an active mode immediately runs automation. Only dry-run and
+              paper modes are offered here.
             </p>
+            <Disclosure title="Advanced automation controls">
+              <div className="settings-fields">
+                <FormGroup label="Engine" labelFor="engine">
+                  <HTMLSelect
+                    id="engine"
+                    fill
+                    disabled={phone}
+                    value={draft.engine ?? "nautilus"}
+                    options={[
+                      { value: "nautilus", label: "Nautilus" },
+                      { value: "alpaca", label: "Alpaca orders" },
+                    ]}
+                    onChange={(event) =>
+                      setDraft({ ...draft, engine: event.currentTarget.value as Config["engine"] })
+                    }
+                  />
+                </FormGroup>
+              </div>
+              {FLAGS.map((flag) => (
+                <Switch
+                  key={flag.key}
+                  disabled={phone}
+                  label={flag.label}
+                  checked={Boolean(draft[flag.key])}
+                  onChange={() => setDraft({ ...draft, [flag.key]: !draft[flag.key] })}
+                />
+              ))}
+              <div className="settings-fields">
+                <FormGroup label="Scanner sleeve" labelFor="sleeve">
+                  <HTMLSelect
+                    id="sleeve"
+                    fill
+                    disabled={phone}
+                    value={sleeve.mode ?? "off"}
+                    options={[
+                      { value: "off", label: "Off" },
+                      { value: "shadow", label: "Shadow, no orders" },
+                      { value: "trade", label: "Trade" },
+                    ]}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        sleeve: { ...sleeve, mode: event.currentTarget.value as Sleeve["mode"] },
+                      })
+                    }
+                  />
+                </FormGroup>
+                <FormGroup
+                  label="Sleeve share"
+                  labelFor="share"
+                  labelInfo="% of allocation"
+                  intent={sleeveError ? "danger" : "none"}
+                  helperText={sleeveError ?? "0–25 %"}
+                >
+                  <NumericInput
+                    id="share"
+                    small
+                    fill
+                    disabled={phone}
+                    min={0}
+                    max={25}
+                    intent={sleeveError ? "danger" : "none"}
+                    value={sleeveSharePct}
+                    inputRef={(el) => {
+                      if (el) el.setAttribute("aria-invalid", sleeveError ? "true" : "false");
+                    }}
+                    onValueChange={(value) =>
+                      Number.isFinite(value) &&
+                      setDraft({ ...draft, sleeve: { ...sleeve, share: value / 100 } })
+                    }
+                  />
+                </FormGroup>
+              </div>
+            </Disclosure>
             {confirming && !phone ? (
               <Confirm
                 title="Change the autopilot"
@@ -1167,7 +1190,7 @@ export function Settings() {
     }
   }, [requested, tab, setTab]);
   const activeTab = requested && SETTINGS_TABS.has(requested) ? requested : tab;
-  const mode = automation.data?.config.mode ?? "off";
+  const mode = automation.isError ? "unknown" : (automation.data?.config.mode ?? "unknown");
 
   return (
     <div className="stack">
@@ -1203,11 +1226,11 @@ export function Settings() {
       >
         <Tab
           id="trading"
-          title="Risk & Autopilot"
+          title="Trading controls"
           panel={
             <div className="settings-grid">
-              <RiskLimits />
               <Autopilot />
+              <RiskLimits />
             </div>
           }
         />
@@ -1223,12 +1246,16 @@ export function Settings() {
         />
         <Tab
           id="general"
-          title="Display & Desk"
+          title="Display & preferences"
           panel={
             <div className="settings-grid">
               <Display />
-              <DeskPlaybook />
-              <Universes />
+              <Disclosure title="Desk playbook">
+                <DeskPlaybook />
+              </Disclosure>
+              <Disclosure title="Trading universes">
+                <Universes />
+              </Disclosure>
             </div>
           }
         />
