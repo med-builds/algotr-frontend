@@ -69,7 +69,7 @@ describe("Task-oriented navigation model", () => {
     const research = workspaceForPath("/strategies/momentum-v1");
     expect(research.id).toBe("research");
     expect(research.defaultPath).toBe("/research");
-    expect(research.phoneDefaultPath).toBe("/signals");
+    expect(research.phoneDefaultPath).toBe("/research");
     expect(activeTabForPath(research, "/strategies/momentum-v1").path).toBe("/strategies");
 
     expect(activeTabForPath(workspaceForPath("/compliance"), "/compliance").label).toBe(
@@ -265,6 +265,8 @@ describe("WorkspaceTabs roving keyboard navigation & mobile safety", () => {
     expect(allowedOnPhone("/command-center")).toBe(true);
     expect(allowedOnPhone("/activity")).toBe(true);
     expect(allowedOnPhone("/positions")).toBe(true);
+    expect(allowedOnPhone("/research")).toBe(true);
+    expect(allowedOnPhone("/automation")).toBe(true);
     expect(allowedOnPhone("/orders")).toBe(false);
     expect(allowedOnPhone("/settings")).toBe(false);
     expect(allowedOnPhone("/strategies")).toBe(false);

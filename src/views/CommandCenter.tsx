@@ -16,6 +16,7 @@ import { numClass } from "../components/cells";
 import { Disclosure } from "../components/Disclosure";
 import { IntelligenceOverview } from "../components/desk/IntelligenceOverview";
 import { Grid } from "../components/Grid";
+import { AutonomousExecution } from "../components/intelligence/ExecutionTrace";
 import { Loadable } from "../components/Loadable";
 import { useNodeHeartbeat } from "../components/NodeHeartbeat";
 import { PageHeader } from "../components/PageHeader";
@@ -542,6 +543,7 @@ export function CommandCenter() {
       <PageHeader title="Activity" />
       <IntelligenceOverview compact decisionsFirst />
       <Activity />
+      <AutonomousExecution />
       <Disclosure title="Execution and system telemetry">
         <Vitals />
         <Connection />

@@ -9,6 +9,7 @@ import {
   useComplianceImpactQuery,
   useLedgerReconciliationQuery,
   useModelsHealthQuery,
+  useReadinessQuery,
   useSystemStatusQuery,
 } from "../../api/queries";
 import { useSymbolDrawer } from "../../shell/symbolDrawer";
@@ -45,6 +46,7 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
   const holdings = useComplianceHoldingsQuery();
   const ledger = useLedgerReconciliationQuery();
   const modelsHealth = useModelsHealthQuery();
+  const readiness = useReadinessQuery();
   const limits = api.useQuery("get", "/orders/limits", undefined, { staleTime: 60_000 });
   const drift = api.useQuery("get", "/drift/status", undefined, {
     staleTime: 30_000,
@@ -117,7 +119,18 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
     modelsHealth.data,
   ]);
 
-  const sources = [automation, status, cc, impact, holdings, ledger, modelsHealth, limits, drift];
+  const sources = [
+    automation,
+    status,
+    cc,
+    impact,
+    holdings,
+    ledger,
+    modelsHealth,
+    limits,
+    drift,
+    readiness,
+  ];
   const backendOffline = sources.some((source) => source.isError);
   const checking = sources.some((source) => source.data == null);
   const incomplete =
@@ -157,8 +170,11 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
     }
     return (
       <section className="action-inbox-clear" role="status" aria-label="Attention center status">
-        <StatusBadge kind="risk" value="clear" label="No reported issues" compact />
-        <span>No issues reported by the monitored checks.</span>
+        <StatusBadge kind="risk" value="unknown" label="Review readiness" compact />
+        <span>
+          No additional operator actions identified. Check consolidated readiness for blockers and
+          unknown evidence.
+        </span>
       </section>
     );
   }

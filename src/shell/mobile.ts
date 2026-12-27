@@ -10,6 +10,8 @@ export const PHONE_VIEWS = [
   "/markets",
   "/risk",
   "/signals",
+  "/research",
+  "/automation",
   "/system",
   "/blotter",
   "/compliance",

@@ -146,6 +146,22 @@ export function requestOf(form: Form): Request {
   };
 }
 
+/** Only the backend's direct buy endpoint accepts a persisted decision identifier. */
+export function linkDecision(
+  request: Request,
+  route: Route,
+  decisionId?: string,
+  instrument?: string,
+): Request {
+  return decisionId &&
+    route === "direct" &&
+    request.side === "buy" &&
+    instrument &&
+    request.symbol === normalizeSymbol(instrument)
+    ? { ...request, decision_id: decisionId }
+    : request;
+}
+
 export function algoOf(
   route: Exclude<Route, "direct" | "iceberg">,
   form: Form,
@@ -390,6 +406,7 @@ export function OrderTicket({
   const navigate = useNavigate();
   const [savedSymbol, setSavedSymbol] = usePref<string>("ticket-symbol", "SPUS");
   const [symbol, setSymbol] = useState(initial?.symbol ?? savedSymbol);
+  const [decisionId, setDecisionId] = useState(initial?.decisionId);
   const [side, setSide] = useState<"buy" | "sell">(initial?.side ?? "buy");
   const [route, setRoute] = usePref<Route>("ticket-route", "direct");
   const [kind, setKind] = usePref<Kind>("ticket-kind", "limit");
@@ -455,6 +472,7 @@ export function OrderTicket({
   );
 
   useEffect(() => {
+    setDecisionId(initial?.decisionId);
     if (!initial) return;
     if (initial.symbol) setSymbol(normalizeSymbol(initial.symbol));
     if (initial.side) setSide(initial.side);
@@ -627,6 +645,7 @@ export function OrderTicket({
     stopLoss,
   };
   const request = requestOf(form);
+  const linkedRequest = linkDecision(request, route, decisionId, initial?.symbol);
   const pending = useDebounced(request, 550);
   const ready = isOpen && pending.symbol.length > 0 && pending.qty > 0 && !hasFieldErrors;
   const check = api.useQuery(
@@ -675,7 +694,7 @@ export function OrderTicket({
   const failed = place.error ?? placeIceberg.error ?? placeAlgo.error;
   const submit = () => {
     if (placing) return;
-    const payload = route === "iceberg" ? iceberg : (algo ?? request);
+    const payload = route === "iceberg" ? iceberg : (algo ?? linkedRequest);
     const fp = fingerprintOrder({ route, payload });
     if (keyRef.current?.fingerprint !== fp) {
       keyRef.current = { fingerprint: fp, key: createIdempotencyKey() };
@@ -684,7 +703,7 @@ export function OrderTicket({
     if (request.symbol) setSavedSymbol(request.symbol);
     if (route === "iceberg") placeIceberg.mutate({ body: iceberg, headers });
     else if (algo) placeAlgo.mutate({ body: algo, headers });
-    else place.mutate({ body: request, headers });
+    else place.mutate({ body: linkedRequest, headers });
   };
   const verdict = check.data;
   const isCrypto = normalizedSymbol.includes("/");
@@ -897,6 +916,7 @@ export function OrderTicket({
             value={symbol}
             intent={symbolError ? "danger" : "none"}
             onValueChange={(next) => {
+              if (normalizeSymbol(next) !== normalizedSymbol) setDecisionId(undefined);
               setSymbol(next);
               markTouched("symbol");
             }}
@@ -940,10 +960,18 @@ export function OrderTicket({
           </div>
         ) : null}
 
+        {decisionId && direct && side === "buy" ? (
+          <Callout compact intent="primary">
+            Linked to saved decision {decisionId}. Independent order checks still apply.
+          </Callout>
+        ) : null}
         <ControlGroup fill>
           <SegmentedControl
             value={side}
-            onValueChange={(value) => setSide(value as "buy" | "sell")}
+            onValueChange={(value) => {
+              if (value !== side) setDecisionId(undefined);
+              setSide(value as "buy" | "sell");
+            }}
             options={[
               { label: "Buy", value: "buy" },
               { label: "Sell", value: "sell" },
@@ -951,7 +979,10 @@ export function OrderTicket({
           />
           <HTMLSelect
             value={route}
-            onChange={(event) => setRoute(event.currentTarget.value as Route)}
+            onChange={(event) => {
+              if (event.currentTarget.value !== "direct") setDecisionId(undefined);
+              setRoute(event.currentTarget.value as Route);
+            }}
             options={ROUTES}
             aria-label="Execution"
           />

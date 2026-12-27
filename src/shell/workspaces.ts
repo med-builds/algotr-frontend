@@ -76,7 +76,7 @@ export const WORKSPACES: WorkspaceDef[] = [
     label: "Research",
     icon: "lab-test",
     defaultPath: "/research",
-    phoneDefaultPath: "/signals",
+    phoneDefaultPath: "/research",
     tabs: [
       { path: "/research", label: "Research", icon: "lab-test" },
       {
