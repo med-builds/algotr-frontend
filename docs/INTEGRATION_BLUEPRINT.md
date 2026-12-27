@@ -1,7 +1,7 @@
 # Algotr Frontend–Backend Integration Blueprint
 
 ## 1. Architecture & Information Architecture
-Algotr operates as an **Autonomous Investment Operations Platform** using the task-oriented React 19 + TypeScript + BlueprintJS v6 + TanStack Query + OpenAPI terminal (`algotr-frontend`) paired with the FastAPI + PostgreSQL + NautilusTrader backend (`algotr-backend`, **159 OpenAPI paths** synchronized in `src/api/schema.d.ts`).
+Algotr operates as an **Autonomous Investment Operations Platform** using the task-oriented React 19 + TypeScript + BlueprintJS v6 + TanStack Query + OpenAPI terminal (`algotr-frontend`) paired with the FastAPI + PostgreSQL + NautilusTrader backend (`algotr-backend`, **166 OpenAPI paths** synchronized in `src/api/schema.d.ts`).
 
 | Workspace | Routes | Core Product Question |
 | :--- | :--- | :--- |

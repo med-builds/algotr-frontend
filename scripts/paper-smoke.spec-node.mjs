@@ -28,16 +28,28 @@ test("paper-only GET sequence checks auth and never returns financial data", asy
 
 test("aborts before touching portfolio or research if mode is not paper", async () => {
   const seen = [];
-  await assert.rejects(smoke(env, async (url, options) => {
-    seen.push(url.pathname);
-    return options.headers.Authorization ? json({ paper: false }) : json({}, 401);
-  }), /unexpected response contract/);
+  await assert.rejects(
+    smoke(env, async (url, options) => {
+      seen.push(url.pathname);
+      return options.headers.Authorization ? json({ paper: false }) : json({}, 401);
+    }),
+    /unexpected response contract/,
+  );
   assert.deepEqual(seen, ["/account", "/account"]);
 });
 
 test("refuses public plaintext transport, ambiguous auth, and unauthenticated access", async () => {
   const never = () => assert.fail("must not send a request");
-  await assert.rejects(smoke({ ...env, ALGOTR_PAPER_URL: "http://paper.example.test" }, never), /HTTPS/);
-  await assert.rejects(smoke({ ...env, ALGOTR_BASIC_USER: "u", ALGOTR_BASIC_PASSWORD: "p" }, never), /either/);
-  await assert.rejects(smoke(env, async () => json({ paper: true })), /was not denied/);
+  await assert.rejects(
+    smoke({ ...env, ALGOTR_PAPER_URL: "http://paper.example.test" }, never),
+    /HTTPS/,
+  );
+  await assert.rejects(
+    smoke({ ...env, ALGOTR_BASIC_USER: "u", ALGOTR_BASIC_PASSWORD: "p" }, never),
+    /either/,
+  );
+  await assert.rejects(
+    smoke(env, async () => json({ paper: true })),
+    /was not denied/,
+  );
 });

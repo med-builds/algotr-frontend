@@ -57,7 +57,7 @@ This repo ships its own Docker image (`Dockerfile` + `nginx.conf.template`): ngi
 
 ## Stack
 
-React 19, Vite 8, TypeScript 5.9, React Router 8, TanStack Query 5, BlueprintJS v6 (M3 token bridge), AG Grid 36, ECharts, Lightweight Charts, KLineCharts, Recharts, D3, `openapi-fetch` + `openapi-react-query` strictly typed against `src/api/schema.d.ts` (**159** backend OpenAPI paths), Biome, and Vitest.
+React 19, Vite 8, TypeScript 5.9, React Router 8, TanStack Query 5, BlueprintJS v6 (M3 token bridge), AG Grid 36, ECharts, Lightweight Charts, KLineCharts, Recharts, D3, `openapi-fetch` + `openapi-react-query` strictly typed against `src/api/schema.d.ts` (**166** backend OpenAPI paths), Biome, and Vitest.
 
 ## Layout
 

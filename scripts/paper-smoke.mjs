@@ -11,7 +11,9 @@ export async function smoke(env = process.env, request = fetch) {
   }
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (url.protocol !== "https:" && !(local && url.protocol === "http:")) {
-    throw new Error("Use HTTPS or an authenticated local tunnel; never send secrets over remote HTTP.");
+    throw new Error(
+      "Use HTTPS or an authenticated local tunnel; never send secrets over remote HTTP.",
+    );
   }
   const bearer = env.ALGOTR_API_TOKEN?.trim();
   const username = env.ALGOTR_BASIC_USER;
@@ -26,7 +28,10 @@ export async function smoke(env = process.env, request = fetch) {
   const get = (path, authenticated = true) =>
     request(new URL(path, url), {
       method: "GET",
-      headers: { Accept: "application/json", ...(authenticated ? { Authorization: authorization } : {}) },
+      headers: {
+        Accept: "application/json",
+        ...(authenticated ? { Authorization: authorization } : {}),
+      },
       redirect: "error",
       signal: AbortSignal.timeout(30_000),
       cache: "no-store",
@@ -46,7 +51,11 @@ export async function smoke(env = process.env, request = fetch) {
   const checks = [
     ["/positions", Array.isArray],
     ["/systematic/overview", hasArray("strategies")],
-    ["/systematic/automation", (v) => isObject(v) && isObject(v.config) && ["off", "dry-run", "paper"].includes(v.config.mode)],
+    [
+      "/systematic/automation",
+      (v) =>
+        isObject(v) && isObject(v.config) && ["off", "dry-run", "paper"].includes(v.config.mode),
+    ],
     ["/risk/summary", hasArray("limits")],
     ["/systematic/backtests", Array.isArray],
     ["/systematic/ai-benchmarks", Array.isArray],
@@ -62,7 +71,9 @@ export async function smoke(env = process.env, request = fetch) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const results = await smoke();
-    console.log(`PASS: authentication enforced, paper mode confirmed, ${results.length} read-only contracts validated.`);
+    console.log(
+      `PASS: authentication enforced, paper mode confirmed, ${results.length} read-only contracts validated.`,
+    );
     for (const path of results) console.log(`  GET ${path}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Paper smoke failed.");
