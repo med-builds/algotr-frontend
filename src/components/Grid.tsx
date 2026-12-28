@@ -1,13 +1,24 @@
 import {
-  AllCommunityModule,
   type CellKeyDownEvent,
+  CellStyleModule,
+  ClientSideRowModelModule,
   type ColDef,
+  ColumnAutoSizeModule,
+  CsvExportModule,
   colorSchemeDark,
   colorSchemeLight,
+  DateFilterModule,
   type GetRowIdParams,
+  HighlightChangesModule,
   ModuleRegistry,
+  NumberFilterModule,
   type RowClickedEvent,
+  RowSelectionModule,
+  RowStyleModule,
+  TextFilterModule,
+  TooltipModule,
   themeQuartz,
+  ValidationModule,
 } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { useMemo } from "react";
@@ -15,7 +26,21 @@ import { explain } from "../glossary";
 import { DENSITY_METRICS, useDensity } from "../shell/density";
 import { THEME_PALETTE } from "../shell/palette";
 
-ModuleRegistry.registerModules([AllCommunityModule]);
+// Only the features used by our shared Grid and the Orders/Positions grids.
+ModuleRegistry.registerModules([
+  ClientSideRowModelModule,
+  ColumnAutoSizeModule,
+  CsvExportModule,
+  TextFilterModule,
+  NumberFilterModule,
+  DateFilterModule,
+  RowSelectionModule,
+  RowStyleModule,
+  CellStyleModule,
+  HighlightChangesModule,
+  TooltipModule,
+  ...(import.meta.env.DEV ? [ValidationModule] : []),
+]);
 
 const base = themeQuartz.withParams({
   fontFamily: '"IBM Plex Sans", system-ui, -apple-system, sans-serif',

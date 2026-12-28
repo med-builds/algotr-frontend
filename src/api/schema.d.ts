@@ -3409,6 +3409,8 @@ export interface components {
             trading_blocked: boolean;
             /** Paper */
             paper: boolean;
+            /** Paper Verified */
+            paper_verified: boolean;
             /** Day Pl */
             readonly day_pl: number;
             /** Day Pl Pct */

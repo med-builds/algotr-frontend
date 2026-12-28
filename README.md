@@ -85,16 +85,16 @@ history.
   `ALGOTR_BASIC_PASSWORD`.
 - Run `pnpm smoke:paper`.
 
-The script requires an unauthenticated denial, confirms `account.paper === true`
+The script requires an unauthenticated denial, confirms `account.paper === true` and broker-derived `account.paper_verified === true`
 before querying other endpoints, and validates the read-only account, positions,
 strategy catalog, automation, risk, backtests, benchmarks, execution traces,
 decisions and readiness contracts. It prints only paths and pass/fail status.
 This is an API smoke check, not evidence of broker fills, trading authorization,
 or complete browser E2E coverage. Missing datasets and empty benchmark results
-are not performance evidence. The default Oracle Caddy deployment is HTTP-only;
-use a trusted TLS endpoint or local SSH tunnel for credentials.
+are not performance evidence. Use a trusted TLS endpoint or local SSH tunnel for credentials.
 
 The build's initial Overview JS budget includes all statically imported chunks
 of the app entry and lazy Overview route. It excludes optional charts, tables,
 and other routes not required for first render. Run `pnpm check:bundle` after
-building to catch regressions.
+building to catch regressions. The separate lazy Grid chunk has a 1 MB raw /
+290 KB gzip budget and must remain outside the initial Overview closure.

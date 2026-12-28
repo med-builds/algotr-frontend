@@ -47,7 +47,10 @@ export async function smoke(env = process.env, request = fetch) {
     return path;
   };
   // Do not query further unless paper mode is confirmed by the backend itself.
-  await validate("/account", (account) => isObject(account) && account.paper === true);
+  await validate(
+    "/account",
+    (account) => isObject(account) && account.paper === true && account.paper_verified === true,
+  );
   const checks = [
     ["/positions", Array.isArray],
     ["/systematic/overview", hasArray("strategies")],
