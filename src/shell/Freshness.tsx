@@ -7,6 +7,7 @@ import { useAlertsQuery, useFreshnessQuery } from "../api/queries";
 import { time } from "../format";
 import { stream as streamStore, useStream } from "../stream/store";
 import { useEnv } from "./env";
+import { useExperience } from "./experience";
 
 export function useFreshness() {
   return useFreshnessQuery();
@@ -31,6 +32,7 @@ function age(seconds: number | null | undefined): string {
 
 export function StaleBanner() {
   const freshness = useFreshness();
+  const standard = useExperience() === "standard";
   const stream = useStream();
   const env = useEnv();
   const [dismissed, setDismissed] = useState("");
@@ -65,7 +67,23 @@ export function StaleBanner() {
       role="alert"
     >
       <div className="row">
-        <span className="grow">{parts.join(" · ")}</span>
+        <div className="grow">
+          {standard ? (
+            <>
+              <strong>
+                {!stream.connected
+                  ? "Real-time updates are disconnected"
+                  : "Some information may be out of date"}
+              </strong>
+              <details>
+                <summary>Connection details</summary>
+                {parts.join(" · ")}
+              </details>
+            </>
+          ) : (
+            parts.join(" · ")
+          )}
+        </div>
         <div className="inline-actions">
           <Button
             small

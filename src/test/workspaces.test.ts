@@ -8,6 +8,7 @@ import { vi } from "vitest";
 import { buildActionItems } from "../components/desk/actionInboxModel";
 import { WorkspaceTabs } from "../components/WorkspaceTabs";
 import { computeMaxBuySize, sharesFromDollars, sharesFromEquityPct } from "../forms/sizing";
+import { setExperience } from "../shell/experience";
 import { allowedOnPhone } from "../shell/mobile";
 import { setReducedMotion } from "../shell/prefs";
 import { Shell } from "../shell/Shell";
@@ -253,6 +254,7 @@ describe("WorkspaceTabs roving keyboard navigation & mobile safety", () => {
   }
 
   afterEach(() => {
+    setExperience("standard");
     cleanup();
     window.matchMedia = originalMatchMedia;
     globalThis.fetch = originalFetch;
@@ -310,6 +312,7 @@ describe("WorkspaceTabs roving keyboard navigation & mobile safety", () => {
   });
 
   it("renders shell landmarks, density/motion attributes, and gates New order FAB on phones", async () => {
+    setExperience("advanced");
     stubMatchMedia(true);
     stubFetch();
     setReducedMotion(true);

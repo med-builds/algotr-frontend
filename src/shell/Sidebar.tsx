@@ -3,6 +3,7 @@ import type { IconName } from "@blueprintjs/icons";
 import { Link, useLocation, useNavigate } from "react-router";
 import { BrandMark } from "../components/BrandMark";
 import { page } from "../glossary";
+import { STANDARD_DESTINATIONS, setExperience, standardPath, useExperience } from "./experience";
 import { usePhone } from "./mobile";
 import { useRouteBadges } from "./useRouteBadges";
 import {
@@ -41,7 +42,64 @@ export function routeTitle(pathname: string): string {
   return tab.label || workspace.label;
 }
 
-export function Sidebar({
+type SidebarProps = { collapsed: boolean; onToggleCollapse: () => void };
+
+export function Sidebar(props: SidebarProps) {
+  return useExperience() === "standard" ? <StandardSidebar /> : <AdvancedSidebar {...props} />;
+}
+
+function StandardSidebar() {
+  const phone = usePhone();
+  const { pathname } = useLocation();
+  return (
+    <nav
+      className={phone ? "m3-bottom-nav standard-nav" : "shell-side standard-nav"}
+      aria-label="Primary navigation"
+    >
+      {!phone && (
+        <div className="drawer-brand">
+          <Link to="/" className="drawer-identity" aria-label="Algotr home">
+            <span className="drawer-mark">
+              <BrandMark size={24} />
+            </span>
+            <span className="drawer-wordmark">algotr</span>
+          </Link>
+        </div>
+      )}
+      {STANDARD_DESTINATIONS.map((item) => {
+        const active = standardPath(pathname) === item.path;
+        return (
+          <Link
+            key={item.path}
+            to={item.path}
+            className={
+              phone
+                ? `m3-bottom-nav-item${active ? " is-active" : ""}`
+                : `standard-nav-link${active ? " is-active" : ""}`
+            }
+            aria-current={active ? "page" : undefined}
+          >
+            <span className={phone ? "m3-bottom-nav-pill" : "standard-nav-icon"}>
+              <Icon icon={item.icon} size={20} aria-hidden="true" />
+            </span>
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+      {!phone && (
+        <Link
+          className="standard-nav-link standard-nav-settings"
+          to="/settings"
+          aria-current={pathname === "/settings" ? "page" : undefined}
+        >
+          <Icon icon="cog" size={20} /> Settings
+        </Link>
+      )}
+    </nav>
+  );
+}
+
+function AdvancedSidebar({
   collapsed,
   onToggleCollapse,
 }: {
@@ -74,7 +132,10 @@ export function Sidebar({
                   ? `${workspace.label} (${badge.text})`
                   : workspace.label
               }
-              onClick={() => navigate(target)}
+              onClick={() => {
+                setExperience("advanced");
+                navigate(target);
+              }}
             >
               <span className="m3-bottom-nav-pill">
                 <Icon icon={workspace.icon} size={18} aria-hidden="true" />
@@ -110,7 +171,10 @@ export function Sidebar({
         aria-current={active ? "page" : undefined}
         htmlTitle={page(workspace.label) ?? workspace.label}
         active={active}
-        onClick={() => navigate(workspace.defaultPath)}
+        onClick={() => {
+          setExperience("advanced");
+          navigate(workspace.defaultPath);
+        }}
         labelElement={
           badge ? (
             <Tag minimal round intent={badge.intent === "none" ? undefined : badge.intent}>

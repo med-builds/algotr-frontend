@@ -88,10 +88,18 @@ export async function browserSmoke(env = process.env) {
       try {
         // Never send a credential to another origin or follow a redirect.
         // The tested routes use direct, same-origin URLs.
+        const attemptedWrites = [];
         await context.route("**/*", async (route) => {
           const request = route.request();
           if (!allowsRead(url.origin, request.url(), request.method())) {
-            await route.abort();
+            if (
+              new URL(request.url()).origin === url.origin &&
+              !["GET", "HEAD"].includes(request.method())
+            )
+              attemptedWrites.push(request.method());
+            await route.abort().catch(() => {
+              /* Navigation can cancel or already handle this route. Never retry. */
+            });
             return;
           }
           try {
@@ -101,15 +109,24 @@ export async function browserSmoke(env = process.env) {
               timeout: 30_000,
             });
             if (response.status() >= 300 && response.status() < 400) {
-              await route.abort();
+              await route.abort().catch(() => {
+                /* Navigation can cancel or already handle this route. Never retry. */
+              });
               return;
             }
             await route.fulfill({ response });
           } catch {
-            await route.abort();
+            await route.abort().catch(() => {
+              /* Navigation can cancel or already handle this route. Never retry. */
+            });
           }
         });
         await context.routeWebSocket("**/*", (socket) => socket.close());
+        await context.addInitScript(() => {
+          if (!localStorage.getItem("algotr-pref:experience")) {
+            localStorage.setItem("algotr-pref:experience", JSON.stringify("advanced"));
+          }
+        });
         const page = await context.newPage();
         const errors = [];
         const reads = new Set();
@@ -149,6 +166,77 @@ export async function browserSmoke(env = process.env) {
           if (errors.length) throw new Error(`${label}: ${path} caused an uncaught browser error`);
           results.push(`${label}: ${path}`);
         }
+        let standardPhase = "switch";
+        try {
+          await page.getByRole("button", { name: "Switch to standard experience" }).click();
+          await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
+          await page.getByText("Practice account", { exact: true }).waitFor();
+          const nav = page.getByRole("navigation", { name: "Primary navigation" });
+          for (const name of ["Home", "Portfolio", "Autopilot", "Activity", "Protection"]) {
+            standardPhase = name;
+            await nav.getByRole("link", { name, exact: true }).click();
+            await page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
+            await page.getByText("Practice account", { exact: true }).waitFor();
+            if (name === "Autopilot") {
+              const off = page.getByRole("radio", { name: /^Off/ });
+              standardPhase = "Autopilot load";
+              await off.waitFor();
+              if (label === "mobile" && !(await off.isDisabled()))
+                throw new Error("Mobile automation is writable");
+              if (label === "desktop") {
+                const preview = page.getByRole("radio", { name: /^Preview only/ });
+                const target = (await preview.isChecked()) ? off : preview;
+                standardPhase = "Autopilot edit";
+                await target.check();
+                standardPhase = "Autopilot review";
+                await page.getByRole("button", { name: "Review changes", exact: true }).click();
+                await page.getByRole("dialog", { name: "Review automation changes" }).waitFor();
+                await page.getByRole("button", { name: "Cancel", exact: true }).click();
+                standardPhase = "Autopilot discard";
+                await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+              }
+            }
+            if (name === "Protection") {
+              await page.getByRole("region", { name: "Safety checks" }).waitFor();
+              const limit = page.getByLabel("Maximum in one investment");
+              await limit.waitFor();
+              if (label === "mobile" && !(await limit.isDisabled()))
+                throw new Error("Mobile protection is writable");
+            }
+            if (name === "Home" && env.ALGOTR_SMOKE_SCREENSHOTS)
+              await page.screenshot({
+                path: `${env.ALGOTR_SMOKE_SCREENSHOTS}/standard-${label}.png`,
+              });
+            results.push(`${label}: standard ${name}`);
+          }
+          standardPhase = "Settings";
+          await page.getByRole("button", { name: "Settings", exact: true }).click();
+          await page.getByRole("heading", { name: "Settings", exact: true, level: 1 }).waitFor();
+          standardPhase = "Setup";
+          await page.getByRole("link", { name: "Review account setup" }).click();
+          await page.getByRole("heading", { name: "Set up ALGOTr" }).waitFor();
+          for (let step = 0; step < 4; step++) {
+            standardPhase = `Setup step ${step + 1}`;
+            await page.getByRole("button", { name: "Continue", exact: true }).click();
+          }
+          standardPhase = "Setup finish";
+          await page.getByRole("button", { name: "Finish setup review" }).click();
+          await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
+          standardPhase = "Setup reload";
+          if (new URL(page.url()).pathname !== "/ui/") throw new Error("Noncanonical home route");
+          await page.reload({ waitUntil: "domcontentloaded" });
+          await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
+          if (errors.length)
+            throw new Error(`${label}: standard experience caused an uncaught browser error`);
+          results.push(`${label}: standard Settings`, `${label}: standard Setup`);
+        } catch {
+          if (env.ALGOTR_SMOKE_SCREENSHOTS)
+            await page
+              .screenshot({ path: `${env.ALGOTR_SMOKE_SCREENSHOTS}/failure-${label}.png` })
+              .catch(() => {});
+          throw new Error(`${label}: standard ${standardPhase} interaction failed`);
+        }
+        if (attemptedWrites.length) throw new Error("Unexpected browser mutation attempt");
         for (const required of ["/account", "/positions", "/systematic/readiness"]) {
           if (!reads.has(required)) throw new Error(`${label}: missing successful GET ${required}`);
         }
@@ -171,7 +259,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // Only allow our route-scoped diagnostics; Playwright failures can include page data.
     const message =
       error instanceof Error &&
-      /^(desktop|mobile): \/ui\/[a-z-]+ (navigation failed|workspace interaction failed|caused an uncaught browser error)$/.test(
+      /^(desktop|mobile): (\/ui\/[a-z-]+ (navigation failed|workspace interaction failed|caused an uncaught browser error)|standard (switch|Home|Portfolio|Autopilot(?: load| edit| review| discard)?|Activity|Protection|Settings|Setup(?: step [1-4]| finish| reload)?) interaction failed)$/.test(
         error.message,
       )
         ? error.message

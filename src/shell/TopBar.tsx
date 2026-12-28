@@ -1,10 +1,13 @@
 import { Button, ButtonGroup, PopoverNext, Switch } from "@blueprintjs/core";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { useAccountQuery } from "../api/queries";
 import { Alerts } from "./Alerts";
 import { emit } from "./commands";
 import { PRIMARY_DENSITIES, useDensity } from "./density";
 import { EnvChip } from "./EnvChip";
+import { accountEnvironment } from "./env";
+import { setExperience, useExperience } from "./experience";
 import { HealthStatus } from "./Footer";
 import { KillSwitch } from "./KillSwitch";
 import { usePhone } from "./mobile";
@@ -31,7 +34,36 @@ const ZONE_LABELS: Record<Zone, string> = {
   "America/New_York": "New York",
 };
 
-export function TopBar({ theme: propTheme, onOpenCopilot }: Props) {
+export function TopBar(props: Props) {
+  return useExperience() === "standard" ? <StandardTopBar /> : <AdvancedTopBar {...props} />;
+}
+function StandardTopBar() {
+  const account = useAccountQuery();
+  const env = accountEnvironment(
+    account.data,
+    account.isError || Date.now() - account.dataUpdatedAt > 120_000,
+  );
+  const navigate = useNavigate();
+  return (
+    <header className="shell-top standard-top">
+      <span
+        role="status"
+        className={`standard-account ${env === "paper" ? "practice" : "unverified"}`}
+      >
+        {env === "paper"
+          ? "Practice account"
+          : env === "live"
+            ? "Real-money account"
+            : "Account unverified"}
+      </span>
+      <div className="top-spacer" />
+      <Alerts />
+      <Button minimal icon="cog" aria-label="Settings" onClick={() => navigate("/settings")} />
+      <KillSwitch plain />
+    </header>
+  );
+}
+function AdvancedTopBar({ theme: propTheme, onOpenCopilot }: Props) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const phone = usePhone();
@@ -57,6 +89,17 @@ export function TopBar({ theme: propTheme, onOpenCopilot }: Props) {
       </span>
       <span className="top-workspace-title">{contextLabel}</span>
       <div className="top-spacer" />
+      <Button
+        outlined
+        icon="home"
+        aria-label="Switch to standard experience"
+        onClick={() => {
+          setExperience("standard");
+          navigate("/");
+        }}
+      >
+        Standard
+      </Button>
       <HealthStatus />
       <Alerts />
       {!phone ? (
@@ -92,6 +135,7 @@ export function TopBar({ theme: propTheme, onOpenCopilot }: Props) {
                 rightIcon="arrow-right"
                 onClick={() => {
                   setPrefsOpen(false);
+                  setExperience("advanced");
                   navigate("/settings?tab=general");
                 }}
               >

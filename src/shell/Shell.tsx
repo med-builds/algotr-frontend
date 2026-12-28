@@ -7,6 +7,7 @@ import { normalizeSymbol } from "../forms/validation";
 import { useCommand, useFocusedSymbol } from "./commands";
 import { useDensity } from "./density";
 import { EnvTint } from "./EnvTint";
+import { useExperience } from "./experience";
 import { CriticalStrip, StaleBanner } from "./Freshness";
 import { Hotkeys } from "./Hotkeys";
 import { allowedOnPhone, usePhone } from "./mobile";
@@ -41,6 +42,7 @@ export function Shell() {
   const zone = useTimezone();
   const effectiveReducedMotion = useEffectiveReducedMotion();
   const phone = usePhone();
+  const standard = useExperience() === "standard";
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
@@ -67,26 +69,45 @@ export function Shell() {
   const [start, setStart] = useState<TicketStart>();
   const [inspectedSymbol, setInspectedSymbol] = useState<string | null | undefined>(undefined);
   const focused = useFocusedSymbol();
-  useCommand("copilot", () => setCopilotOpen(true));
-  useCommand("evaluate-decision", () => setEvalOpen(true));
+  useCommand("copilot", () => {
+    if (!standard) setCopilotOpen(true);
+  });
+  useCommand("evaluate-decision", () => {
+    if (!standard) setEvalOpen(true);
+  });
+  useEffect(() => {
+    if (standard) {
+      // Do not reopen an old advanced order or decision draft after a mode switch.
+      setTicket(null);
+      setCopilotOpen(null);
+      setEvalOpen(null);
+      setInspectedSymbol(undefined);
+    }
+  }, [standard]);
   const open = useCallback(
     (next?: TicketStart) => {
+      if (standard) return;
       setStart(next ?? { symbol: focused });
       setTicket(true);
     },
-    [focused],
+    [focused, standard],
   );
-  const openSymbol = useCallback((symbol: string) => {
-    const clean = normalizeSymbol(symbol);
-    if (clean) setInspectedSymbol(clean);
-  }, []);
+  const openSymbol = useCallback(
+    (symbol: string) => {
+      if (standard) return;
+      const clean = normalizeSymbol(symbol);
+      if (clean) setInspectedSymbol(clean);
+    },
+    [standard],
+  );
   return (
     <ThemeContext.Provider value={theme}>
       <ThemeActionContext.Provider value={setTheme}>
         <TicketContext.Provider value={open}>
           <SymbolDrawerContext.Provider value={openSymbol}>
             <div
-              className={`shell${collapsed ? " shell-collapsed" : ""}`}
+              className={`shell${collapsed && !standard ? " shell-collapsed" : ""}`}
+              data-experience={standard ? "standard" : "advanced"}
               data-timezone={zone}
               data-density={density}
               data-reduced-motion={effectiveReducedMotion ? "true" : undefined}
@@ -95,7 +116,7 @@ export function Shell() {
                 Skip to main content
               </a>
               <EnvTint />
-              <Hotkeys />
+              <Hotkeys key={String(standard)} standard={standard} />
               <Sidebar collapsed={collapsed} onToggleCollapse={() => setCollapsed((c) => !c)} />
               <TopBar
                 theme={theme}
@@ -105,8 +126,8 @@ export function Shell() {
               <main id="main-content" ref={mainRef} tabIndex={-1} className="shell-main">
                 <CriticalStrip />
                 <StaleBanner />
-                <WorkspaceTabs />
-                {phone && !allowedOnPhone(pathname) ? (
+                {!standard && <WorkspaceTabs />}
+                {phone && !standard && !allowedOnPhone(pathname) ? (
                   <Callout intent="primary" icon="mobile-phone" title="Desktop required">
                     <div className="stack-sm">
                       <p className="m-0">
@@ -136,28 +157,30 @@ export function Shell() {
               >
                 {!phone ? <span>Algotr Financial Intelligence</span> : null}
                 <span>Long-only · Cash account</span>
-                {!phone ? <span>Zone: {zone}</span> : null}
-                {!phone ? <span>Ctrl+K Command palette · Esc×2 Kill switch</span> : null}
+                {!phone && !standard ? <span>Zone: {zone}</span> : null}
+                {!phone && !standard ? (
+                  <span>Ctrl+K Command palette · Esc×2 Kill switch</span>
+                ) : null}
               </footer>
               <ErrorBoundary>
                 <Suspense fallback={<ProgressBar className="route-progress" intent="primary" />}>
-                  {inspectedSymbol !== undefined ? (
+                  {!standard && inspectedSymbol !== undefined ? (
                     <SymbolDrawer
                       symbol={inspectedSymbol}
                       onClose={() => setInspectedSymbol(null)}
                     />
                   ) : null}
-                  {copilotOpen !== null ? (
+                  {!standard && copilotOpen !== null ? (
                     <CopilotDrawer isOpen={copilotOpen} onClose={() => setCopilotOpen(false)} />
                   ) : null}
-                  {evalOpen !== null ? (
+                  {!standard && evalOpen !== null ? (
                     <EvaluateDecisionDialog
                       isOpen={evalOpen}
                       onClose={() => setEvalOpen(false)}
                       initialSymbol={focused}
                     />
                   ) : null}
-                  {ticket !== null ? (
+                  {!standard && ticket !== null ? (
                     <OrderTicket isOpen={ticket} onClose={() => setTicket(false)} initial={start} />
                   ) : null}
                 </Suspense>

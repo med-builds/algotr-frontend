@@ -44,10 +44,13 @@ function measure(label, files, rawBudget, gzipBudget) {
 }
 
 const overview = closure([...entries, ...keysFor("/Dashboard.tsx")]);
+const home = closure([...entries, ...keysFor("/standard/Home.tsx")]);
+measure("Standard home", home, 750_000, 250_000);
 measure("Overview", overview, 1_100_000, 350_000);
 
 const grid = keysFor("/Grid.tsx");
 for (const key of grid) {
+  assert.ok(!home.has(manifest[key].file), "Grid must remain outside Standard home");
   assert.ok(!overview.has(manifest[key].file), "Grid must remain outside the initial Overview");
   measure("Lazy Grid", new Set([manifest[key].file]), 1_000_000, 290_000);
 }
@@ -60,7 +63,7 @@ const chartFiles = [...closure(renderer)].filter((file) => !base.has(file));
 const chartSet = new Set(chartFiles);
 measure("Cartesian chart (incremental)", chartSet, 620_000, 215_000);
 for (const route of ["Risk", "Strategies", "Backtesting", "Settings"]) {
-  const files = closure([...entries, ...keysFor(`/${route}.tsx`)]);
+  const files = closure([...entries, ...keysFor(`src/views/${route}.tsx`)]);
   for (const file of chartSet) {
     assert.ok(!files.has(file), `${route} must not preload the chart engine`);
   }
