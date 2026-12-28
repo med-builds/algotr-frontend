@@ -319,6 +319,29 @@ export function Risk() {
     (l) => l.used !== null && l.used !== undefined && l.used >= 1,
   );
   const nearCap = measured.some((l) => l.used !== null && l.used !== undefined && l.used >= 0.9);
+  const atCapCount = measured.filter((limit) => (limit.used ?? 0) >= 1).length;
+  const nearCapCount = measured.filter(
+    (limit) => (limit.used ?? 0) >= 0.9 && (limit.used ?? 0) < 1,
+  ).length;
+  const unmeasuredCount = (data?.limits ?? []).filter(
+    (limit) => limit.used == null && limit.scope === "account",
+  ).length;
+  const orderCount = (data?.limits ?? []).filter(
+    (limit) => limit.scope === "order" && limit.used == null,
+  ).length;
+  const orderedLimits = [...(data?.limits ?? [])].sort((a, b) => {
+    const priority = (limit: Limit) =>
+      limit.used == null
+        ? limit.scope === "account"
+          ? 2
+          : 0
+        : limit.used >= 1
+          ? 4
+          : limit.used >= 0.9
+            ? 3
+            : 1;
+    return priority(b) - priority(a);
+  });
 
   const portfolioTab = (
     <div className="stack">
@@ -335,25 +358,38 @@ export function Risk() {
                   ? "critical"
                   : nearCap
                     ? "warn"
-                    : measured.length
-                      ? "normal"
-                      : "unknown"
+                    : unmeasuredCount
+                      ? "unknown"
+                      : measured.length
+                        ? "normal"
+                        : "unknown"
               }
               label={
                 anyLimitAtCap
                   ? "Limit reached"
                   : nearCap
                     ? "Near cap"
-                    : measured.length
-                      ? "No measured cap reached"
-                      : "Unverified"
+                    : unmeasuredCount
+                      ? "Incomplete measurements"
+                      : measured.length
+                        ? "No measured cap reached"
+                        : "Unverified"
               }
               compact
             />
           }
         >
+          <section className="strip" aria-label="Risk limit summary">
+            <Figure label="At cap" value={atCapCount} tone={atCapCount ? "loss" : undefined} />
+            <Figure label="Near cap" value={nearCapCount} />
+            <Figure label="Unmeasured" value={unmeasuredCount} />
+            <Figure label="Checked per order" value={orderCount} />
+          </section>
+          {unmeasuredCount ? (
+            <p className="muted m-0">Unmeasured limits are not a safety clearance.</p>
+          ) : null}
           <Grid
-            rows={data.limits}
+            rows={orderedLimits}
             columns={LIMIT_COLUMNS}
             rowId={(limit) => limit.name}
             onRow={(limit) => setSelectedLimitName(limit.name)}

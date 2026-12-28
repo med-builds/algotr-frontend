@@ -1,119 +1,54 @@
-import { BarChart, HeatmapChart, LineChart, TreemapChart } from "echarts/charts";
-import {
-  GridComponent,
-  LegendComponent,
-  MarkLineComponent,
-  TooltipComponent,
-  VisualMapComponent,
-} from "echarts/components";
-import * as echarts from "echarts/core";
-import { LegacyGridContainLabel } from "echarts/features";
-import { SVGRenderer } from "echarts/renderers";
 import type { EChartsOption } from "echarts/types/dist/shared";
-import ReactEChartsCore from "echarts-for-react/esm/core";
-import { themePalette } from "../shell/palette";
-import { useEffectiveReducedMotion } from "../shell/prefs";
-import { useDark } from "../shell/theme";
+import { lazy, Suspense } from "react";
+import { ErrorBoundary } from "./ErrorBoundary";
 
-echarts.use([
-  LineChart,
-  BarChart,
-  HeatmapChart,
-  TreemapChart,
-  GridComponent,
-  LegendComponent,
-  MarkLineComponent,
-  TooltipComponent,
-  VisualMapComponent,
-  LegacyGridContainLabel,
-  SVGRenderer,
-]);
-
-export function Chart({
-  option,
-  height = 240,
-  label,
-}: {
+export interface ChartProps {
   option: EChartsOption;
+  kind?: "cartesian" | "heatmap" | "treemap";
   height?: number;
   label: string;
-}) {
-  const dark = useDark();
-  const reducedMotion = useEffectiveReducedMotion();
-  const {
-    muted: text,
-    rule,
-    surfaceHigh,
-    ink,
-    accent,
-    gain,
-    loss,
-    tertiary,
-    warn,
-    secondary,
-  } = themePalette(dark);
-  const seriesPalette = [accent, gain, tertiary, warn, secondary, loss];
-  const baseTooltip = {
-    backgroundColor: surfaceHigh,
-    borderColor: rule,
-    borderWidth: 1,
-    textStyle: {
-      fontFamily: '"IBM Plex Sans", system-ui, -apple-system, sans-serif',
-      fontSize: 12,
-      color: ink,
-    },
-    extraCssText: "border-radius: 12px; box-shadow: var(--md-sys-elevation-2);",
-  };
-  const baseGrid = { left: 16, right: 16, top: 16, bottom: 12, containLabel: true };
-  const themed: EChartsOption = {
-    backgroundColor: "transparent",
-    color: seriesPalette,
-    textStyle: {
-      fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-      fontSize: 11,
-      color: text,
-    },
-    ...(reducedMotion ? { animation: false, animationDuration: 0 } : {}),
-    ...option,
-    ...(reducedMotion ? { animation: false, animationDuration: 0 } : {}),
-    grid: Array.isArray(option.grid)
-      ? option.grid
-      : option.grid
-        ? { ...baseGrid, ...option.grid }
-        : baseGrid,
-    tooltip: Array.isArray(option.tooltip)
-      ? option.tooltip
-      : option.tooltip
-        ? { ...baseTooltip, ...option.tooltip }
-        : baseTooltip,
-  };
-  const styleAxis = (axis: Record<string, unknown>) => ({
-    axisLine: { lineStyle: { color: rule } },
-    splitLine: { lineStyle: { color: rule } },
-    axisLabel: { color: text, fontFamily: '"IBM Plex Mono", ui-monospace, monospace' },
-    nameTextStyle: { color: text, fontFamily: '"IBM Plex Sans", system-ui, sans-serif' },
-    ...axis,
-  });
-  for (const axis of ["xAxis", "yAxis"] as const) {
-    const found = themed[axis];
-    if (found) {
-      themed[axis] = (
-        Array.isArray(found)
-          ? found.map((item) => styleAxis(item as Record<string, unknown>))
-          : styleAxis(found as Record<string, unknown>)
-      ) as never;
-    }
-  }
+  onClick?: (params: unknown) => void;
+}
+
+const ChartRenderer = lazy(() => import("./ChartRenderer"));
+const HeatmapRenderer = lazy(() =>
+  Promise.all([import("./ChartRenderer"), import("./chart/registerHeatmap")]).then(
+    ([renderer]) => renderer,
+  ),
+);
+const TreemapRenderer = lazy(() =>
+  Promise.all([import("./ChartRenderer"), import("./chart/registerTreemap")]).then(
+    ([renderer]) => renderer,
+  ),
+);
+
+/** Load the chart engine only when a chart is actually displayed. */
+export function Chart(props: ChartProps) {
+  const Renderer =
+    props.kind === "heatmap"
+      ? HeatmapRenderer
+      : props.kind === "treemap"
+        ? TreemapRenderer
+        : ChartRenderer;
   return (
-    <div role="img" aria-label={label}>
-      <ReactEChartsCore
-        echarts={echarts}
-        option={themed}
-        style={{ height }}
-        notMerge
-        lazyUpdate
-        opts={{ renderer: "svg" }}
-      />
-    </div>
+    <ErrorBoundary title="Chart unavailable" resetKey={props.label}>
+      <Suspense
+        fallback={
+          <div role="status" className="chart-loading" style={{ height: props.height ?? 240 }}>
+            Loading chart…
+          </div>
+        }
+      >
+        <Renderer {...props} />
+      </Suspense>
+    </ErrorBoundary>
   );
+}
+
+/** Only a real series item with an explicit symbol can open an instrument. */
+export function chartSymbol(params: unknown): string | undefined {
+  const event = params as { componentType?: string; data?: { symbol?: unknown } } | null;
+  if (event?.componentType !== "series") return;
+  const symbol = event.data?.symbol;
+  return typeof symbol === "string" && symbol.length > 0 ? symbol : undefined;
 }

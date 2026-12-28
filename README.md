@@ -98,11 +98,16 @@ of the app entry and lazy Overview route. It excludes optional charts, tables,
 and other routes not required for first render. Run `pnpm check:bundle` after
 building to catch regressions. The separate lazy Grid chunk has a 1 MB raw /
 290 KB gzip budget and must remain outside the initial Overview closure.
+Risk, Strategies, Backtesting and Settings have their own static import budgets.
+The ECharts engine loads only when a chart is rendered; heatmap and treemap
+registrations load independently. The bundle check also caps incremental Cartesian
+chart payload (620 KB raw / 215 KB gzip) and rejects eager imports on those routes.
 
 For read-only browser verification, install the pinned Playwright browser
 (`pnpm exec playwright install chromium`) and run
 `pnpm smoke:paper:browser` with the same environment variables. The script
-preflights the API, checks rendered desktop and mobile workspaces, confirms
+preflights the API, checks rendered desktop workspaces and mobile monitoring/desktop-only access guards,
+exercises read-only strategy search, chart expansion, backtest form and settings navigation, confirms
 the PAPER badge, and requires successful account, holdings and readiness
 reads. It denies all non-GET/HEAD requests and third-party connections,
 blocks service workers and WebSockets, and never forwards credentials across

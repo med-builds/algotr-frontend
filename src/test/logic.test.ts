@@ -313,9 +313,13 @@ describe("refinements", () => {
     );
   });
 
-  it("counts promotion days on weekdays only", async () => {
-    const { nextPromotion } = await import("../views/Promotion");
-    expect(nextPromotion(1, new Date(2026, 10, 6))).toBe("Nov 9");
+  it("reports recorded evaluation requirements without inventing a trade date", async () => {
+    const { promotionNextStep, stage } = await import("../views/Promotion");
+    expect(promotionNextStep(false, 4)).toBe("6 more passing evaluations required");
+    expect(promotionNextStep(false, 10)).toBe("Awaiting selection and independent gates");
+    expect(promotionNextStep(true, -3)).toBe("7 more failing evaluations before removal");
+    expect(promotionNextStep(true, -20)).toBe("Review removal status");
+    expect(stage(true, 10, "unknown")).toBe("Mode unverified");
   });
 
   it("names an error's class", async () => {

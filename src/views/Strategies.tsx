@@ -1,4 +1,14 @@
-import { Button, Callout, Dialog, DialogBody, DialogFooter, Icon, Switch } from "@blueprintjs/core";
+import {
+  Button,
+  Callout,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  HTMLSelect,
+  Icon,
+  InputGroup,
+  Switch,
+} from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
@@ -108,6 +118,8 @@ export function Strategies() {
   const dark = useDark();
   const phone = usePhone();
   const [showMetrics, setShowMetrics] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
   const data = overview.isError ? undefined : overview.data;
   const config = data?.status.config;
   const rows: Row[] = (data?.strategies ?? []).map((item) => ({
@@ -137,7 +149,9 @@ export function Strategies() {
               : "Mode unverified"
         : data.ensemble_streak > 0
           ? `Passing ${data.ensemble_streak} of 10 days`
-          : "Failed checks",
+          : data.ensemble_streak < 0
+            ? "Failed checks"
+            : "No data",
       sharpe: null,
       cagr: null,
       drawdown: null,
@@ -146,6 +160,19 @@ export function Strategies() {
   }
 
   const mode = config?.mode ?? "unknown";
+  const visible = rows.filter((row) => {
+    const text = `${row.title} ${row.name} ${row.type}`.toLowerCase();
+    const matchesStatus =
+      filter === "all" ||
+      (filter === "selected" &&
+        ["Paper", "Dry run", "Selected", "Mode unverified"].includes(row.status)) ||
+      (filter === "paused" && row.status === "Paused") ||
+      (filter === "review" &&
+        (row.status === "Failed checks" ||
+          row.status === "No data" ||
+          row.status.startsWith("Passing")));
+    return matchesStatus && text.includes(search.trim().toLowerCase());
+  });
 
   return (
     <div className="stack">
@@ -180,6 +207,32 @@ export function Strategies() {
         }
         badge={<StatusBadge kind="dataNature" value="historical" compact />}
       >
+        <div className="workspace-filter-row">
+          <InputGroup
+            leftIcon="search"
+            className="strategy-search"
+            aria-label="Search strategies"
+            placeholder="Search strategies"
+            value={search}
+            onValueChange={setSearch}
+          />
+          <HTMLSelect
+            aria-label="Filter strategy status"
+            value={filter}
+            onChange={(e) => setFilter(e.currentTarget.value)}
+            options={[
+              { value: "all", label: "All strategies" },
+              { value: "selected", label: "Selected" },
+              { value: "review", label: "In research / needs review" },
+              { value: "paused", label: "Paused" },
+            ]}
+          />
+          {data ? (
+            <span className="muted caption" role="status">
+              {visible.length} of {rows.length} strategies
+            </span>
+          ) : null}
+        </div>
         <Loadable
           query={overview}
           rows={5}
@@ -189,7 +242,7 @@ export function Strategies() {
           emptyAction={<LibraryBar />}
         >
           <Grid
-            rows={rows}
+            rows={visible}
             columns={
               showMetrics
                 ? COLUMNS
@@ -199,7 +252,7 @@ export function Strategies() {
             onRow={(row) =>
               navigate(row.name === "ai-ensemble" ? "/signals" : `/strategies/${row.name}`)
             }
-            empty="No strategies"
+            empty="No matching strategies"
             dark={dark}
             ariaLabel="Strategy catalog"
           />
@@ -571,7 +624,32 @@ export function StrategyDetail() {
         </div>
       </Disclosure>
 
-      <SectionCard title="Checks">
+      <SectionCard
+        title="Research checks"
+        badge={
+          <StatusBadge
+            kind="risk"
+            value={
+              !research?.checks.length
+                ? "unknown"
+                : research.checks.every((check) => check.passed)
+                  ? "normal"
+                  : "critical"
+            }
+            label={
+              !research?.checks.length
+                ? "Not verified"
+                : `${research.checks.filter((check) => check.passed).length} of ${research.checks.length} passed`
+            }
+            compact
+          />
+        }
+      >
+        {item.error ? (
+          <Callout intent="warning" compact>
+            Research unavailable: {item.error}
+          </Callout>
+        ) : null}
         {!research?.checks.length ? (
           <p className="muted m-0">No research checks recorded.</p>
         ) : null}

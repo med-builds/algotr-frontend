@@ -29,6 +29,7 @@ import { Loadable } from "../components/Loadable";
 import { PageHeader } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { money, saveZone, time, ZONES, type Zone } from "../format";
+import { useServerDraft } from "../forms/serverDraft";
 import { normalizeSymbol, validateRangeNumber, validateWebhookUrl } from "../forms/validation";
 import { type Density, PRIMARY_DENSITIES, useDensity } from "../shell/density";
 import {
@@ -52,7 +53,6 @@ import { notifyInfo, notifySuccess, scheduleUndoable } from "../toaster";
 type Limits = components["schemas"]["RiskLimits"];
 type Config = components["schemas"]["AutomationConfig"];
 type Sleeve = components["schemas"]["SleeveConfig"];
-type AlertSettings = components["schemas"]["AlertSettings"];
 type Channel = "in_app" | "email" | "webhook";
 type SettingsTab = "trading" | "alerts" | "general";
 
@@ -146,6 +146,7 @@ function Confirm({
   found,
   note,
   pending,
+  disabled = false,
   error,
   onClose,
   onConfirm,
@@ -154,6 +155,7 @@ function Confirm({
   found: Change[];
   note?: string;
   pending: boolean;
+  disabled?: boolean;
   error: unknown;
   onClose: () => void;
   onConfirm: () => void;
@@ -192,7 +194,7 @@ function Confirm({
         actions={
           <>
             <Button onClick={onClose}>Cancel</Button>
-            <Button intent="primary" loading={pending} onClick={onConfirm}>
+            <Button intent="primary" disabled={disabled} loading={pending} onClick={onConfirm}>
               Save
             </Button>
           </>
@@ -262,24 +264,53 @@ function NumberFields<T extends object>({
   );
 }
 
+function DraftActions({
+  dirty,
+  conflict,
+  discard,
+  pending,
+}: {
+  dirty: boolean;
+  conflict: boolean;
+  discard: () => void;
+  pending: boolean;
+}) {
+  if (!dirty) return null;
+  return (
+    <Callout intent={conflict ? "warning" : "none"} compact role={conflict ? "alert" : "status"}>
+      <div className="panel-head">
+        <span>
+          {conflict
+            ? "Server settings changed while you were editing. Discard this draft and review the current values before saving."
+            : "Unsaved changes"}
+        </span>
+        <Button small outlined disabled={pending} onClick={discard}>
+          Discard changes
+        </Button>
+      </div>
+    </Callout>
+  );
+}
+
 function RiskLimits() {
   const phone = usePhone();
   const client = useQueryClient();
   const limits = api.useQuery("get", "/settings/limits");
-  const [draft, setDraft] = useState<Limits>();
+  const { draft, dirty, conflict, setDraft, discard } = useServerDraft(limits.data);
   const [confirming, setConfirming] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  useEffect(() => setDraft(limits.data), [limits.data]);
   const save = api.useMutation("put", "/settings/limits", {
-    onSuccess: () => {
-      void invalidateSettings(client);
+    onSuccess: async () => {
+      await invalidateSettings(client);
+      discard();
       void notifySuccess("Risk limits saved");
       setConfirming(false);
     },
   });
   const reset = api.useMutation("delete", "/settings/limits", {
-    onSuccess: () => {
-      void invalidateSettings(client);
+    onSuccess: async () => {
+      await invalidateSettings(client);
+      discard();
       void notifyInfo("Risk limits restored to defaults");
       setConfirmReset(false);
       setConfirming(false);
@@ -287,20 +318,26 @@ function RiskLimits() {
   });
   const found = limits.data && draft ? changes(LIMITS, limits.data, draft) : [];
   const invalid = hasFieldErrors(LIMITS, draft);
-  useUnsavedWarning(!phone && found.length > 0);
+  useUnsavedWarning(!phone && dirty);
+  const blocked = phone || limits.isError || conflict || save.isPending || reset.isPending;
   return (
     <section className="panel stack">
       <div className="panel-head">
         <h2 className="panel-title">Risk limits</h2>
         {limits.data && draft && !phone ? (
           <div className="inline-actions">
-            <Button small outlined onClick={() => setConfirmReset(true)}>
+            <Button
+              small
+              outlined
+              disabled={blocked || dirty}
+              onClick={() => setConfirmReset(true)}
+            >
               Defaults
             </Button>
             <Button
               small
               intent="primary"
-              disabled={!found.length || invalid}
+              disabled={blocked || !dirty || !found.length || invalid}
               onClick={() => setConfirming(true)}
             >
               Review changes
@@ -313,20 +350,31 @@ function RiskLimits() {
           Desktop required to edit or reset risk limits. Current thresholds are read-only on mobile.
         </Callout>
       ) : null}
+      {!phone ? (
+        <DraftActions
+          dirty={dirty}
+          conflict={conflict}
+          pending={save.isPending || reset.isPending}
+          discard={() => {
+            discard();
+            setConfirming(false);
+          }}
+        />
+      ) : null}
       <Loadable query={limits} rows={4}>
         {draft ? (
           <>
             <NumberFields
               fields={PRIMARY_LIMITS}
               draft={draft}
-              disabled={phone}
+              disabled={blocked}
               onChange={setDraft}
             />
             <Disclosure title="Advanced risk limits">
               <NumberFields
                 fields={ADVANCED_LIMITS}
                 draft={draft}
-                disabled={phone}
+                disabled={blocked}
                 onChange={setDraft}
               />
             </Disclosure>
@@ -336,9 +384,12 @@ function RiskLimits() {
                 title="Change risk limits"
                 found={found}
                 pending={save.isPending}
+                disabled={blocked || !dirty || invalid}
                 error={save.error}
                 onClose={() => setConfirming(false)}
-                onConfirm={() => save.mutate({ body: draft })}
+                onConfirm={() => {
+                  if (!blocked && dirty && !invalid) save.mutate({ body: draft });
+                }}
               />
             ) : null}
             <Dialog
@@ -364,7 +415,10 @@ function RiskLimits() {
                     <Button
                       intent="warning"
                       loading={reset.isPending}
-                      onClick={() => reset.mutate({})}
+                      disabled={blocked || dirty}
+                      onClick={() => {
+                        if (!blocked && !dirty) reset.mutate({});
+                      }}
                     >
                       Restore defaults
                     </Button>
@@ -394,12 +448,12 @@ function Autopilot() {
   const phone = usePhone();
   const client = useQueryClient();
   const automation = useAutomationQuery();
-  const [draft, setDraft] = useState<Config>();
+  const { draft, dirty, conflict, setDraft, discard } = useServerDraft(automation.data?.config);
   const [confirming, setConfirming] = useState(false);
-  useEffect(() => setDraft(automation.data?.config), [automation.data]);
   const save = api.useMutation("put", "/systematic/automation", {
-    onSuccess: () => {
-      void invalidateSettings(client);
+    onSuccess: async () => {
+      await invalidateSettings(client);
+      discard();
       void notifySuccess("Autopilot settings saved");
       setConfirming(false);
     },
@@ -440,7 +494,8 @@ function Autopilot() {
   const sleeveSharePct = shown("percent", sleeve.share ?? 0);
   const sleeveError = validateRangeNumber(sleeveSharePct, 0, 25, "%");
   const invalid = hasFieldErrors(AUTOPILOT, draft) || sleeveError !== null;
-  useUnsavedWarning(!phone && found.length > 0);
+  useUnsavedWarning(!phone && dirty);
+  const blocked = phone || automation.isError || conflict || save.isPending;
   return (
     <section className="panel stack">
       <div className="panel-head">
@@ -449,7 +504,7 @@ function Autopilot() {
           <Button
             small
             intent="primary"
-            disabled={!found.length || invalid}
+            disabled={blocked || !dirty || !found.length || invalid}
             onClick={() => setConfirming(true)}
           >
             Review changes
@@ -461,6 +516,17 @@ function Autopilot() {
           Desktop required to change autopilot mode, engine, or allocation settings.
         </Callout>
       ) : null}
+      {!phone ? (
+        <DraftActions
+          dirty={dirty}
+          conflict={conflict}
+          pending={save.isPending}
+          discard={() => {
+            discard();
+            setConfirming(false);
+          }}
+        />
+      ) : null}
       <Loadable query={automation} rows={4}>
         {saved && draft ? (
           <>
@@ -469,7 +535,7 @@ function Autopilot() {
                 <HTMLSelect
                   id="mode"
                   fill
-                  disabled={phone}
+                  disabled={blocked}
                   value={draft.mode ?? "off"}
                   options={MODES}
                   onChange={(event) =>
@@ -478,7 +544,7 @@ function Autopilot() {
                 />
               </FormGroup>
             </div>
-            <NumberFields fields={AUTOPILOT} draft={draft} disabled={phone} onChange={setDraft} />
+            <NumberFields fields={AUTOPILOT} draft={draft} disabled={blocked} onChange={setDraft} />
             <p className="muted m-0">
               Changing from off to an active mode immediately runs automation. Only dry-run and
               paper modes are offered here.
@@ -489,7 +555,7 @@ function Autopilot() {
                   <HTMLSelect
                     id="engine"
                     fill
-                    disabled={phone}
+                    disabled={blocked}
                     value={draft.engine ?? "nautilus"}
                     options={[
                       { value: "nautilus", label: "Nautilus" },
@@ -504,7 +570,7 @@ function Autopilot() {
               {FLAGS.map((flag) => (
                 <Switch
                   key={flag.key}
-                  disabled={phone}
+                  disabled={blocked}
                   label={flag.label}
                   checked={Boolean(draft[flag.key])}
                   onChange={() => setDraft({ ...draft, [flag.key]: !draft[flag.key] })}
@@ -515,7 +581,7 @@ function Autopilot() {
                   <HTMLSelect
                     id="sleeve"
                     fill
-                    disabled={phone}
+                    disabled={blocked}
                     value={sleeve.mode ?? "off"}
                     options={[
                       { value: "off", label: "Off" },
@@ -541,7 +607,7 @@ function Autopilot() {
                     id="share"
                     small
                     fill
-                    disabled={phone}
+                    disabled={blocked}
                     min={0}
                     max={25}
                     intent={sleeveError ? "danger" : "none"}
@@ -567,9 +633,12 @@ function Autopilot() {
                     : undefined
                 }
                 pending={save.isPending}
+                disabled={blocked || !dirty || invalid}
                 error={save.error}
                 onClose={() => setConfirming(false)}
-                onConfirm={() => save.mutate({ body: draft })}
+                onConfirm={() => {
+                  if (!blocked && dirty && !invalid) save.mutate({ body: draft });
+                }}
               />
             ) : null}
           </>
@@ -780,11 +849,11 @@ function AlertRules() {
   const phone = usePhone();
   const client = useQueryClient();
   const settings = api.useQuery("get", "/alerts/settings");
-  const [draft, setDraft] = useState<AlertSettings>();
-  useEffect(() => setDraft(settings.data?.settings), [settings.data]);
+  const { draft, dirty, conflict, setDraft, discard } = useServerDraft(settings.data?.settings);
   const save = api.useMutation("put", "/alerts/settings", {
-    onSuccess: () => {
-      void invalidateSettings(client);
+    onSuccess: async () => {
+      await invalidateSettings(client);
+      discard();
       void notifySuccess("Alert channels saved");
     },
   });
@@ -797,12 +866,12 @@ function AlertRules() {
   const view = settings.data;
   const rules = draft?.rules ?? {};
   const toggle = (kind: string, channel: Channel) => {
-    if (!draft || phone) return;
+    if (!draft || blocked) return;
     const rule = { in_app: true, email: false, webhook: false, ...rules[kind as never] };
     setDraft({ ...draft, rules: { ...rules, [kind]: { ...rule, [channel]: !rule[channel] } } });
   };
   const webhookError = validateWebhookUrl(draft?.webhook_url ?? "");
-  const dirty = Boolean(view && draft && JSON.stringify(draft) !== JSON.stringify(view.settings));
+  const blocked = phone || settings.isError || conflict || save.isPending;
   useUnsavedWarning(!phone && dirty);
   return (
     <section className="panel stack">
@@ -816,9 +885,11 @@ function AlertRules() {
             <Button
               small
               intent="primary"
-              disabled={!dirty || webhookError !== null}
+              disabled={blocked || !dirty || webhookError !== null}
               loading={save.isPending}
-              onClick={() => save.mutate({ body: draft })}
+              onClick={() => {
+                if (!blocked && dirty && webhookError === null) save.mutate({ body: draft });
+              }}
             >
               Save
             </Button>
@@ -829,6 +900,14 @@ function AlertRules() {
         <Callout intent="warning" compact icon="mobile-phone">
           Desktop required to modify alert channel routing or webhook endpoints.
         </Callout>
+      ) : null}
+      {!phone ? (
+        <DraftActions
+          dirty={dirty}
+          conflict={conflict}
+          pending={save.isPending}
+          discard={discard}
+        />
       ) : null}
       <Loadable query={settings} rows={4}>
         {view && draft ? (
@@ -867,7 +946,7 @@ function AlertRules() {
                           <Checkbox
                             aria-label={`${title}, ${channel.label}`}
                             className="m-0"
-                            disabled={fixed || phone}
+                            disabled={fixed || blocked}
                             checked={
                               fixed || Boolean(rule?.[channel.key] ?? channel.key === "in_app")
                             }
@@ -896,7 +975,7 @@ function AlertRules() {
               <InputGroup
                 id="webhook"
                 small
-                disabled={phone}
+                disabled={blocked}
                 intent={webhookError ? "danger" : "none"}
                 value={draft.webhook_url ?? ""}
                 placeholder="https://hooks.slack.com/services/…"
@@ -1189,7 +1268,16 @@ export function Settings() {
       setTab(requested);
     }
   }, [requested, tab, setTab]);
-  const activeTab = requested && SETTINGS_TABS.has(requested) ? requested : tab;
+  const activeTab =
+    requested && SETTINGS_TABS.has(requested)
+      ? requested
+      : SETTINGS_TABS.has(tab)
+        ? tab
+        : "trading";
+  const [visited, setVisited] = useState<Set<SettingsTab>>(() => new Set([activeTab]));
+  useEffect(() => {
+    setVisited((prior) => (prior.has(activeTab) ? prior : new Set([...prior, activeTab])));
+  }, [activeTab]);
   const mode = automation.isError ? "unknown" : (automation.data?.config.mode ?? "unknown");
 
   return (
@@ -1222,41 +1310,46 @@ export function Settings() {
             setSearchParams({ tab: id }, { replace: true });
           }
         }}
-        renderActiveTabPanelOnly
       >
         <Tab
           id="trading"
           title="Trading controls"
           panel={
-            <div className="settings-grid">
-              <Autopilot />
-              <RiskLimits />
-            </div>
+            visited.has("trading") || activeTab === "trading" ? (
+              <div className="settings-grid">
+                <Autopilot />
+                <RiskLimits />
+              </div>
+            ) : undefined
           }
         />
         <Tab
           id="alerts"
           title="Alerts"
           panel={
-            <div className="settings-grid">
-              <PriceAlerts />
-              <AlertRules />
-            </div>
+            visited.has("alerts") || activeTab === "alerts" ? (
+              <div className="settings-grid">
+                <PriceAlerts />
+                <AlertRules />
+              </div>
+            ) : undefined
           }
         />
         <Tab
           id="general"
           title="Display & preferences"
           panel={
-            <div className="settings-grid">
-              <Display />
-              <Disclosure title="Desk playbook">
-                <DeskPlaybook />
-              </Disclosure>
-              <Disclosure title="Trading universes">
-                <Universes />
-              </Disclosure>
-            </div>
+            visited.has("general") || activeTab === "general" ? (
+              <div className="settings-grid">
+                <Display />
+                <Disclosure title="Desk playbook">
+                  <DeskPlaybook />
+                </Disclosure>
+                <Disclosure title="Trading universes">
+                  <Universes />
+                </Disclosure>
+              </div>
+            ) : undefined
           }
         />
       </Tabs>

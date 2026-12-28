@@ -5979,3 +5979,20 @@ body.is-phone .shell-top .m3-bottom-nav-item {
     justify-content: center;
   }
 }
+
+.chart-loading {
+  display: grid;
+  place-items: center;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.workspace-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.strategy-search {
+  flex: 1 1 220px;
+  min-width: 0;
+}

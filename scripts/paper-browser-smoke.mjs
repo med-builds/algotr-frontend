@@ -14,6 +14,46 @@ const workspaces = [
   ["/ui/settings", "Settings"],
 ];
 
+const desktopOnly = new Set(["/ui/backtesting", "/ui/strategies", "/ui/settings"]);
+
+async function inspectWorkspace(page, path, label) {
+  if (label === "mobile" && desktopOnly.has(path)) {
+    await page.getByText("Desktop required", { exact: true }).waitFor({ state: "visible" });
+    return;
+  }
+  switch (path) {
+    case "/ui/risk":
+      await page.getByRole("region", { name: "Risk limit summary" }).waitFor();
+      await page.getByRole("button", { name: "Exposure, value at risk and correlations" }).click();
+      await page.getByRole("img", { name: "Exposure by sector" }).locator("svg").first().waitFor();
+      break;
+    case "/ui/strategies": {
+      const search = page.getByRole("textbox", { name: "Search strategies" });
+      await search.fill("__algotr_smoke_no_match__");
+      await page
+        .getByRole("status")
+        .filter({ hasText: /^0 of \d+ strategies$/ })
+        .waitFor();
+      await search.clear();
+      await page.getByLabel("Filter strategy status").selectOption("all");
+      break;
+    }
+    case "/ui/backtesting":
+      await page.getByRole("button", { name: "New backtest", exact: true }).click();
+      await page.getByLabel("Rule", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Advanced sweep parameters" }).click();
+      await page.getByLabel("Years", { exact: true }).waitFor();
+      break;
+    case "/ui/settings":
+      await page.getByLabel("Mode", { exact: true }).waitFor();
+      await page.getByRole("tab", { name: "Alerts", exact: true }).click();
+      await page.getByRole("heading", { name: "Alert channels" }).waitFor();
+      await page.getByRole("tab", { name: "Trading controls", exact: true }).click();
+      await page.getByLabel("Mode", { exact: true }).waitFor();
+      break;
+  }
+}
+
 export function allowsRead(origin, url, method) {
   return new URL(url).origin === origin && ["GET", "HEAD"].includes(method);
 }
@@ -29,7 +69,7 @@ export async function browserSmoke(env = process.env) {
   try {
     for (const [label, viewport, routes] of [
       ["desktop", { width: 1440, height: 900 }, workspaces],
-      ["mobile", { width: 390, height: 844 }, workspaces.slice(0, 5)],
+      ["mobile", { width: 390, height: 844 }, workspaces],
     ]) {
       const context = await browser.newContext({ viewport, serviceWorkers: "block" });
       try {
@@ -82,10 +122,17 @@ export async function browserSmoke(env = process.env) {
             timeout: 45_000,
           });
           if (!response?.ok()) throw new Error(`${label}: ${path} navigation failed`);
-          await page.getByRole("heading", { name: heading, exact: true }).first().waitFor();
+          if (!(label === "mobile" && desktopOnly.has(path))) {
+            await page.getByRole("heading", { name: heading, exact: true }).first().waitFor();
+          }
           // Actual browser account response and paper badge, not only preflight.
           await page.getByText("PAPER", { exact: true }).first().waitFor({ state: "visible" });
           await pending;
+          try {
+            await inspectWorkspace(page, path, label);
+          } catch {
+            throw new Error(`${label}: ${path} workspace interaction failed`);
+          }
           if (errors.length) throw new Error(`${label}: ${path} caused an uncaught browser error`);
           results.push(`${label}: ${path}`);
         }
@@ -107,9 +154,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const results = await browserSmoke();
     console.log(`PASS: ${results.length} authenticated read-only browser workspaces.`);
     for (const result of results) console.log(result);
-  } catch {
-    // Avoid accidental leakage of browser response contents or credentials.
-    console.error("Browser smoke failed. Check app availability, contracts and browser install.");
+  } catch (error) {
+    // Only allow our route-scoped diagnostics; Playwright failures can include page data.
+    const message =
+      error instanceof Error &&
+      /^(desktop|mobile): \/ui\/[a-z-]+ (navigation failed|workspace interaction failed|caused an uncaught browser error)$/.test(
+        error.message,
+      )
+        ? error.message
+        : "Check app availability, contracts and browser install.";
+    console.error(`Browser smoke failed. ${message}`);
     process.exitCode = 1;
   }
 }

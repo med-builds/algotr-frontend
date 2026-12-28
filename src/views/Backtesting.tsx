@@ -17,12 +17,13 @@ import { Chart } from "../components/Chart";
 import { ChartCard } from "../components/ChartCard";
 import { numClass, percentCell, signedPercentCell, timeCell, toneClass } from "../components/cells";
 import { Disclosure } from "../components/Disclosure";
+import { Figure } from "../components/Figure";
 import { Grid } from "../components/Grid";
 import { Loadable } from "../components/Loadable";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
 import { StatusBadge } from "../components/StatusBadge";
-import { percent, signedPercent } from "../format";
+import { day, percent, signedPercent, time } from "../format";
 import { validateBacktestBounds } from "../forms/validation";
 import { usePhone } from "../shell/mobile";
 import { themePalette } from "../shell/palette";
@@ -533,6 +534,10 @@ function Result({
   }
 
   const heat = run.heatmap;
+  const heatValues =
+    heat?.sharpe.flat().filter((v): v is number => typeof v === "number" && Number.isFinite(v)) ??
+    [];
+  const best = run.variants.find((variant) => variant.label === run.best);
   const gate = backtestGate(run.checks);
   const passed = gate === "passed";
 
@@ -576,9 +581,16 @@ function Result({
         </div>
         <p className="muted m-0">These results are historical research, not a trading approval.</p>
       </SectionCard>
+      <section className="panel strip" aria-label="Best historical variant metrics">
+        <Figure label="Best variant" value={run.best ?? "Not reported"} />
+        <Figure label="Sharpe" value={best?.sharpe.toFixed(2) ?? "—"} />
+        <Figure label="CAGR" value={percent(best?.cagr)} />
+        <Figure label="Max drawdown" value={percent(best?.max_drawdown)} />
+        <Figure label="Trials counted" value={run.trials ?? "—"} />
+      </section>
       <ChartCard
-        title={`Best: ${run.best}, ${run.start} to ${run.end}, ${run.trials} trials counted`}
-        subtitle={`Historical simulation (${run.request.family}) from ${run.start} through ${run.end}`}
+        title="Growth against buy and hold"
+        subtitle={run.start && run.end ? `${run.start} to ${run.end}` : undefined}
         dataNature="historical"
         asOf={run.end ?? undefined}
         controls={
@@ -589,33 +601,37 @@ function Result({
           </div>
         }
       >
-        <Chart
-          label="Growth of the best variant against buy and hold"
-          height={240}
-          option={{
-            tooltip: { trigger: "axis" },
-            legend: { top: 0, right: 0 },
-            grid: { left: 8, right: 16, top: 28, bottom: 8, containLabel: true },
-            xAxis: { type: "time" },
-            yAxis: { type: "value", scale: true, name: "Equity ($)" },
-            series: [
-              {
-                type: "line",
-                name: "Variant",
-                symbol: "none",
-                color: colors.accent,
-                data: run.growth.map((p) => [p.time, p.strategy]),
-              },
-              {
-                type: "line",
-                name: "Buy and hold",
-                symbol: "none",
-                color: colors.muted,
-                data: run.growth.map((p) => [p.time, p.benchmark]),
-              },
-            ],
-          }}
-        />
+        {run.growth.length ? (
+          <Chart
+            label="Growth of the best variant against buy and hold"
+            height={240}
+            option={{
+              tooltip: { trigger: "axis" },
+              legend: { top: 0, right: 0 },
+              grid: { left: 8, right: 16, top: 28, bottom: 8, containLabel: true },
+              xAxis: { type: "time" },
+              yAxis: { type: "value", scale: true, name: "Equity ($)" },
+              series: [
+                {
+                  type: "line",
+                  name: "Variant",
+                  symbol: "none",
+                  color: colors.accent,
+                  data: run.growth.map((p) => [p.time, p.strategy]),
+                },
+                {
+                  type: "line",
+                  name: "Buy and hold",
+                  symbol: "none",
+                  color: colors.muted,
+                  data: run.growth.map((p) => [p.time, p.benchmark]),
+                },
+              ],
+            }}
+          />
+        ) : (
+          <p className="muted m-0">No historical growth series reported.</p>
+        )}
       </ChartCard>
 
       <Disclosure title="Parameter variants and sensitivity">
@@ -640,8 +656,9 @@ function Result({
             dataNature="historical"
             asOf={run.end ?? undefined}
           >
-            {heat ? (
+            {heat && heatValues.length ? (
               <Chart
+                kind="heatmap"
                 label="Sharpe ratio by window and funds held"
                 height={Math.max(140, 60 + heat.tops.length * 40)}
                 option={{
@@ -655,8 +672,8 @@ function Result({
                   xAxis: { type: "category", data: heat.windows.map(String), name: "Window" },
                   yAxis: { type: "category", data: heat.tops.map((top) => `top ${top}`) },
                   visualMap: {
-                    min: Math.min(...heat.sharpe.flat().filter((v): v is number => v != null)),
-                    max: Math.max(...heat.sharpe.flat().filter((v): v is number => v != null)),
+                    min: Math.min(...heatValues),
+                    max: Math.max(...heatValues),
                     orient: "horizontal",
                     left: "center",
                     bottom: 0,
@@ -672,7 +689,13 @@ function Result({
                         formatter: (p: unknown) =>
                           (p as { value: number[] }).value[2]?.toFixed(2) ?? "",
                       },
-                      data: heat.sharpe.flatMap((row, y) => row.map((value, x) => [x, y, value])),
+                      data: heat.sharpe.flatMap((row, y) =>
+                        row.flatMap((value, x) =>
+                          typeof value === "number" && Number.isFinite(value)
+                            ? [[x, y, value]]
+                            : [],
+                        ),
+                      ),
                     },
                   ],
                 }}
@@ -755,7 +778,9 @@ export function Backtesting() {
         : false,
   });
   const [chosen, setChosen] = useState<string | null>(null);
-  const all = runs.isError ? [] : (runs.data ?? []);
+  const all = runs.isError
+    ? []
+    : [...(runs.data ?? [])].sort((a, b) => b.created.localeCompare(a.created));
   const selectedId = (all.find((run) => run.id === chosen) ?? all[0])?.id ?? "";
   const runDetail = useBacktestRunQuery(selectedId, Boolean(selectedId));
   const current = runDetail.isError ? undefined : runDetail.data;
@@ -785,7 +810,7 @@ export function Backtesting() {
         </Disclosure>
       ) : null}
       <SectionCard
-        title="Runs"
+        title="Backtest runs"
         badge={<StatusBadge kind="dataNature" value="historical" compact />}
       >
         <Loadable
@@ -794,15 +819,29 @@ export function Backtesting() {
           empty="No backtests yet"
           emptyIcon="history"
         >
-          <Grid
-            rows={all}
-            columns={RUNS}
-            rowId={(row) => row.id}
-            onRow={(row) => setChosen(row.id)}
-            empty="No backtests yet"
-            dark={dark}
-            ariaLabel="Backtest runs"
-          />
+          <FormGroup className="m-0" label="Review a run" labelFor="backtest-run">
+            <HTMLSelect
+              id="backtest-run"
+              fill
+              value={selectedId}
+              onChange={(event) => setChosen(event.currentTarget.value)}
+              options={all.map((run) => ({
+                value: run.id,
+                label: `${FAMILIES.find((family) => family.value === run.request.family)?.label ?? run.request.family} · ${day(run.created)} ${time(run.created)} · ${run.status}`,
+              }))}
+            />
+          </FormGroup>
+          <Disclosure title={`Run history (${all.length})`}>
+            <Grid
+              rows={all}
+              columns={RUNS}
+              rowId={(row) => row.id}
+              onRow={(row) => setChosen(row.id)}
+              empty="No backtests yet"
+              dark={dark}
+              ariaLabel="Backtest runs"
+            />
+          </Disclosure>
         </Loadable>
       </SectionCard>
       {selectedId ? (
