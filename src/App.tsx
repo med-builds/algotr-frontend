@@ -1,7 +1,8 @@
 import { ProgressBar } from "@blueprintjs/core";
-import { lazy, Suspense } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { useExperience } from "./shell/experience";
 import { Shell } from "./shell/Shell";
 
 const Automation = lazy(() =>
@@ -49,20 +50,53 @@ const Audit = lazy(() => import("./views/Audit").then((found) => ({ default: fou
 const System = lazy(() => import("./views/System").then((found) => ({ default: found.System })));
 const Signals = lazy(() => import("./views/Signals").then((found) => ({ default: found.Signals })));
 
+const StandardHome = lazy(() => import("./views/standard/Home"));
+const StandardPortfolio = lazy(() => import("./views/standard/Portfolio"));
+const StandardAutopilot = lazy(() => import("./views/standard/Autopilot"));
+const StandardActivity = lazy(() => import("./views/standard/Activity"));
+const StandardProtection = lazy(() => import("./views/standard/Protection"));
+const StandardSettings = lazy(() => import("./views/standard/Settings"));
+const Setup = lazy(() => import("./views/standard/Setup"));
+
+function ExperienceRoute({ standard, advanced }: { standard: ReactNode; advanced: ReactNode }) {
+  return useExperience() === "standard" ? standard : advanced;
+}
+
 export function App() {
   return (
     <ErrorBoundary title="The terminal hit an unexpected error">
-      <BrowserRouter basename="/ui">
+      <BrowserRouter basename="/ui/">
         <Suspense fallback={<ProgressBar className="route-progress" intent="primary" />}>
           <Routes>
             <Route element={<Shell />}>
-              <Route index element={<Dashboard />} />
-              <Route path="dashboard" element={<Dashboard />} />
-              <Route path="command-center" element={<CommandCenter />} />
-              <Route path="activity" element={<CommandCenter />} />
+              <Route
+                index
+                element={<ExperienceRoute standard={<StandardHome />} advanced={<Dashboard />} />}
+              />
+              <Route
+                path="dashboard"
+                element={<ExperienceRoute standard={<StandardHome />} advanced={<Dashboard />} />}
+              />
+              <Route
+                path="command-center"
+                element={
+                  <ExperienceRoute standard={<StandardActivity />} advanced={<CommandCenter />} />
+                }
+              />
+              <Route
+                path="activity"
+                element={
+                  <ExperienceRoute standard={<StandardActivity />} advanced={<CommandCenter />} />
+                }
+              />
               <Route path="reconciliation" element={<Reconciliation />} />
               <Route path="markets" element={<Markets />} />
-              <Route path="positions" element={<Positions />} />
+              <Route
+                path="positions"
+                element={
+                  <ExperienceRoute standard={<StandardPortfolio />} advanced={<Positions />} />
+                }
+              />
               <Route path="orders" element={<Orders />} />
               <Route path="blotter" element={<Blotter />} />
               <Route path="book" element={<OrderBook />} />
@@ -71,12 +105,26 @@ export function App() {
               <Route path="signals" element={<Signals />} />
               <Route path="research" element={<Research />} />
               <Route path="backtesting" element={<Backtesting />} />
-              <Route path="risk" element={<Risk />} />
+              <Route
+                path="risk"
+                element={<ExperienceRoute standard={<StandardProtection />} advanced={<Risk />} />}
+              />
               <Route path="compliance" element={<Compliance />} />
               <Route path="audit" element={<Audit />} />
-              <Route path="automation" element={<Automation />} />
+              <Route
+                path="automation"
+                element={
+                  <ExperienceRoute standard={<StandardAutopilot />} advanced={<Automation />} />
+                }
+              />
               <Route path="system" element={<System />} />
-              <Route path="settings" element={<Settings />} />
+              <Route path="setup" element={<Setup />} />
+              <Route
+                path="settings"
+                element={
+                  <ExperienceRoute standard={<StandardSettings />} advanced={<Settings />} />
+                }
+              />
             </Route>
           </Routes>
         </Suspense>

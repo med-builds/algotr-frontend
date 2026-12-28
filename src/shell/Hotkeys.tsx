@@ -65,7 +65,38 @@ const renderAction: ItemRenderer<Action> = (action, { handleClick, modifiers }) 
     />
   ) : null;
 
-export function Hotkeys() {
+export function Hotkeys({ standard = false }: { standard?: boolean }) {
+  return standard ? <StandardHotkeys /> : <AdvancedHotkeys />;
+}
+
+function StandardHotkeys() {
+  const escaped = useRef(0);
+  const hotkeys = useMemo<HotkeyConfig[]>(
+    () => [
+      {
+        combo: "esc",
+        global: true,
+        label: "Twice: emergency stop, after confirming",
+        onKeyDown: () => {
+          if (overlayOpen()) {
+            escaped.current = 0;
+            return;
+          }
+          const now = Date.now();
+          if (now - escaped.current < DOUBLE_MS) {
+            escaped.current = 0;
+            emit("halt");
+          } else escaped.current = now;
+        },
+      },
+    ],
+    [],
+  );
+  useHotkeys(hotkeys);
+  return null;
+}
+
+function AdvancedHotkeys() {
   const navigate = useNavigate();
   const ticket = useTicket();
   const openSymbol = useSymbolDrawer();

@@ -18,7 +18,8 @@ import { HotkeyTip } from "./HotkeyTip";
 
 const WORD = "HALT";
 
-export function KillSwitch() {
+export function KillSwitch({ plain = false }: { plain?: boolean } = {}) {
+  const label = plain ? "Emergency stop" : "Kill switch";
   const [step, setStep] = useState<0 | 1 | 2>(0);
   useCommand("halt", () => setStep(1));
   const [reason, setReason] = useState("");
@@ -48,6 +49,19 @@ export function KillSwitch() {
   const wordMatches = matchesPhrase(typed, WORD);
   const wordBad = typed.trim().length > 0 && !wordMatches;
 
+  if (automation.data?.halted && plain) {
+    return (
+      <Button
+        className="kill-btn"
+        intent="warning"
+        icon="stop"
+        disabled
+        aria-label="Emergency stop active"
+      >
+        Stopped
+      </Button>
+    );
+  }
   if (automation.data?.halted) {
     return (
       <Button
@@ -73,18 +87,27 @@ export function KillSwitch() {
           style={{ minWidth: 44, minHeight: 44 }}
           intent="danger"
           icon="stop"
-          aria-label="Kill switch"
+          aria-label={label}
           title={`Kill switch (state: ${killState})`}
           onClick={() => setStep(1)}
         >
-          Kill switch
+          {plain ? (
+            <>
+              <span className="emergency-label-full">{label}</span>
+              <span className="emergency-label-short" aria-hidden="true">
+                Stop
+              </span>
+            </>
+          ) : (
+            label
+          )}
         </Button>
       </HotkeyTip>
       <Dialog
         className="m3-danger-dialog"
         isOpen={step > 0}
         onClose={close}
-        title="Kill switch"
+        title={label}
         icon="stop"
         autoFocus
         enforceFocus
@@ -93,8 +116,9 @@ export function KillSwitch() {
         <DialogBody>
           {step === 1 ? (
             <p>
-              Engages the global kill switch: open orders are canceled, every position is sold,
-              hand-placed ones included, and nothing trades until Resume.
+              The emergency stop requests cancellation of open orders and liquidation of positions,
+              including manually placed ones. Execution can fail; verify the broker orders and
+              positions afterward. Automation remains stopped until explicitly resumed.
             </p>
           ) : (
             <>
