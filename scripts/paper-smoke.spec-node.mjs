@@ -67,3 +67,14 @@ test("refuses configured paper mode without broker evidence", async () => {
   );
   assert.deepEqual(seen, ["/account", "/account"]);
 });
+
+test("browser guard denies writes and cross-origin requests", async () => {
+  const { allowsRead } = await import("./paper-browser-smoke.mjs");
+  const origin = "https://paper.example.test";
+  assert.equal(allowsRead(origin, origin + "/account", "GET"), true);
+  assert.equal(allowsRead(origin, origin + "/account", "HEAD"), true);
+  assert.equal(allowsRead(origin, origin + "/orders", "POST"), false);
+  assert.equal(allowsRead(origin, origin + "/orders", "DELETE"), false);
+  assert.equal(allowsRead(origin, "https://other.example.test/account", "GET"), false);
+  assert.equal(allowsRead(origin, "http://paper.example.test/account", "GET"), false);
+});

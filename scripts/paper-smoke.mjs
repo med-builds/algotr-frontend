@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const hasArray = (field) => (value) => isObject(value) && Array.isArray(value[field]);
 
-export async function smoke(env = process.env, request = fetch) {
+export function paperConnection(env = process.env) {
   const url = new URL(env.ALGOTR_PAPER_URL ?? "");
   if (url.username || url.password || url.search || url.hash || url.pathname !== "/") {
     throw new Error("Use an origin-only ALGOTR_PAPER_URL without credentials.");
@@ -25,6 +25,11 @@ export async function smoke(env = process.env, request = fetch) {
   const authorization = bearer
     ? `Bearer ${bearer}`
     : `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
+  return { url, authorization };
+}
+
+export async function smoke(env = process.env, request = fetch) {
+  const { url, authorization } = paperConnection(env);
   const get = (path, authenticated = true) =>
     request(new URL(path, url), {
       method: "GET",
