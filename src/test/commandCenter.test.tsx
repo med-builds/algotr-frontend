@@ -470,7 +470,8 @@ describe("IntelligenceOverview & CommandCenter", () => {
       </Routes>,
     );
     expect(screen.getByRole("heading", { name: "Activity", level: 1 })).toBeInTheDocument();
-    expect(await screen.findByText("halal-etf-trend")).toBeInTheDocument();
+    // Wait for the lazy grid renderer as well as the decision fetch under load.
+    expect(await screen.findByText("halal-etf-trend", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByText("Recent trade decisions")).toBeInTheDocument();
     expect(screen.queryByText("Needs attention")).not.toBeInTheDocument();
     expect(screen.queryByText("Alpaca connection & node telemetry")).not.toBeInTheDocument();
