@@ -16,19 +16,34 @@ import { useDark } from "../shell/theme";
 
 const DAYS = 10;
 
-export function nextPromotion(days: number, from = new Date()): string {
-  const found = new Date(from);
-  let left = days;
-  while (left > 0) {
-    found.setDate(found.getDate() + 1);
-    if (found.getDay() !== 0 && found.getDay() !== 6) left -= 1;
+export function promotionNextStep(active: boolean, streak: number): string {
+  if (active) {
+    if (streak < 0) {
+      const remaining = Math.max(0, DAYS + streak);
+      return remaining
+        ? `${remaining} more failing evaluations before removal`
+        : "Review removal status";
+    }
+    return "Selected; independent gates still apply";
   }
-  return found.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (streak > 0) {
+    const remaining = Math.max(0, DAYS - streak);
+    return remaining
+      ? `${remaining} more passing evaluations required`
+      : "Awaiting selection and independent gates";
+  }
+  return "Needs passing research evidence";
 }
 
 export function stage(active: boolean, streak: number, mode: string): string {
   if (active)
-    return mode === "paper" ? "Paper" : mode === "dry-run" ? "Dry run" : "Passing, autopilot off";
+    return mode === "paper"
+      ? "Paper configured"
+      : mode === "dry-run"
+        ? "Dry run"
+        : mode === "off"
+          ? "Selected, automation off"
+          : "Mode unverified";
   if (streak > 0) return "Candidate";
   return "Research";
 }
@@ -55,13 +70,11 @@ export function Promotion() {
   const dark = useDark();
   const overview = useSystematicOverviewQuery();
   const execution = api.useQuery("get", "/systematic/execution", undefined, { staleTime: 300_000 });
-  const mode = overview.data?.status.config.mode ?? "off";
+  const mode = overview.isError ? "unknown" : (overview.data?.status.config.mode ?? "unknown");
 
   const rows: PromotionRow[] = useMemo(
     () => [
       ...(overview.data?.strategies ?? []).map((item) => {
-        const passing = Math.max(item.streak, 0);
-        const failing = Math.max(-item.streak, 0);
         return {
           name: item.spec.title,
           active: item.active,
@@ -69,13 +82,7 @@ export function Promotion() {
           stageLabel: stage(item.active, item.streak, mode),
           checks: item.research?.checks ?? [],
           daysInStage: Math.abs(item.streak),
-          nextStep: item.active
-            ? failing
-              ? `stops after ${DAYS - failing} more failing days`
-              : "holds while the gates pass"
-            : passing
-              ? `trades on ${nextPromotion(DAYS - passing)} if it keeps passing`
-              : "needs every gate to pass",
+          nextStep: promotionNextStep(item.active, item.streak),
         };
       }),
       ...(overview.data
@@ -87,13 +94,10 @@ export function Promotion() {
               stageLabel: stage(overview.data.ensemble_active, overview.data.ensemble_streak, mode),
               checks: [],
               daysInStage: Math.abs(overview.data.ensemble_streak),
-              nextStep: overview.data.ensemble_active
-                ? Math.max(-overview.data.ensemble_streak, 0)
-                  ? `stops after ${DAYS - Math.max(-overview.data.ensemble_streak, 0)} more failing days`
-                  : "holds while the gates pass"
-                : Math.max(overview.data.ensemble_streak, 0)
-                  ? `trades on ${nextPromotion(DAYS - Math.max(overview.data.ensemble_streak, 0))} if it keeps passing`
-                  : "needs every gate to pass",
+              nextStep: promotionNextStep(
+                overview.data.ensemble_active,
+                overview.data.ensemble_streak,
+              ),
             },
           ]
         : []),
@@ -171,7 +175,7 @@ export function Promotion() {
                 animate={false}
                 stripes={false}
                 intent={row.active ? (failing ? "danger" : "success") : "warning"}
-                value={row.active ? 1 - failing / DAYS : passing / DAYS}
+                value={Math.max(0, Math.min(1, row.active ? 1 - failing / DAYS : passing / DAYS))}
               />
             </div>
           );
@@ -223,6 +227,10 @@ export function Promotion() {
       title="Promotion readiness"
       badge={<StatusBadge kind="dataNature" value="historical" compact />}
     >
+      <p className="muted m-0">
+        Recorded evaluations indicate selection readiness, not a trading date or execution
+        authorization.
+      </p>
       <Loadable
         query={overview}
         isEmpty={rows.length === 0}

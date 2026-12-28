@@ -1,11 +1,10 @@
 import { Button, SegmentedControl } from "@blueprintjs/core";
-import * as echarts from "echarts/core";
 import type { EChartsOption } from "echarts/types/dist/shared";
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { money, percent, quantity, signedMoney, signedPercent, tone } from "../../format";
 import { themePalette } from "../../shell/palette";
-import { Chart } from "../Chart";
+import { Chart, chartSymbol } from "../Chart";
 import { ChartCard } from "../ChartCard";
 import { Figure } from "../Figure";
 import { StateView } from "../StateView";
@@ -47,47 +46,6 @@ function formatAxisSigned(value: number, metric: PositionPnlMetric): string {
   return `${sign}$${abs.toFixed(0)}`;
 }
 
-function useEChartsClick(
-  containerRef: RefObject<HTMLDivElement | null>,
-  onClick: (symbol: string) => void,
-) {
-  const onClickRef = useRef(onClick);
-  onClickRef.current = onClick;
-
-  useEffect(() => {
-    const root = containerRef.current;
-    if (!root) return;
-
-    let attached: echarts.ECharts | null = null;
-    const handler = (params: unknown) => {
-      const p = params as { name?: string; data?: { symbol?: string } };
-      const sym = p.data?.symbol ?? p.name;
-      if (typeof sym === "string" && sym.length > 0) {
-        onClickRef.current(sym);
-      }
-    };
-
-    const bind = () => {
-      const el = root.querySelector<HTMLElement>(".echarts-for-react");
-      if (!el) return;
-      const instance = echarts.getInstanceByDom(el);
-      if (instance && instance !== attached) {
-        attached?.off("click", handler);
-        instance.on("click", handler);
-        attached = instance;
-      }
-    };
-
-    bind();
-    const observer = new MutationObserver(() => bind());
-    observer.observe(root, { childList: true, subtree: true });
-    return () => {
-      observer.disconnect();
-      attached?.off("click", handler);
-    };
-  }, [containerRef]);
-}
-
 function formatPositionTooltipHtml(item: BarDatum): string {
   const asset = item.assetClass === "crypto" ? "Crypto" : "Equity";
   return [
@@ -114,15 +72,13 @@ export function PortfolioPnlChart({
   const [metric, setMetric] = useState<PositionPnlMetric>("pl");
   const [rightTab, setRightTab] = useState<"intraday" | "allocation">("intraday");
   const colors = themePalette(dark);
-  const pnlChartWrapRef = useRef<HTMLDivElement>(null);
-  const allocChartWrapRef = useRef<HTMLDivElement>(null);
-
-  useEChartsClick(pnlChartWrapRef, (symbol) => {
-    onSelectSymbol?.(symbol);
-  });
-  useEChartsClick(allocChartWrapRef, (symbol) => {
-    onSelectSymbol?.(symbol);
-  });
+  const selectChartSymbol = useCallback(
+    (params: unknown) => {
+      const symbol = chartSymbol(params);
+      if (symbol) onSelectSymbol?.(symbol);
+    },
+    [onSelectSymbol],
+  );
 
   const barData = useMemo<BarDatum[]>(() => {
     const mapped = items.map((item) => ({
@@ -444,9 +400,10 @@ export function PortfolioPnlChart({
               </span>
             </div>
           ) : null}
-          <div ref={pnlChartWrapRef} data-testid="position-pnl-chart">
+          <div data-testid="position-pnl-chart">
             <Chart
               option={pnlOption}
+              onClick={selectChartSymbol}
               height={barHeight}
               label={
                 metric === "pl"
@@ -517,9 +474,10 @@ export function PortfolioPnlChart({
                 )}
               </div>
             ) : (
-              <div ref={allocChartWrapRef} data-testid="allocation-chart">
+              <div data-testid="allocation-chart">
                 <Chart
                   option={allocationOption}
+                  onClick={selectChartSymbol}
                   height={barHeight}
                   label="Portfolio allocation by position horizontal bar chart"
                 />

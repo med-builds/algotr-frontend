@@ -1,11 +1,10 @@
 import { Button, SegmentedControl } from "@blueprintjs/core";
-import * as echarts from "echarts/core";
 import type { EChartsOption } from "echarts/types/dist/shared";
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { money, percent, quantity, signedMoney, signedPercent, tone } from "../../format";
 import { themePalette } from "../../shell/palette";
 import { usePref } from "../../shell/prefs";
-import { Chart } from "../Chart";
+import { Chart, chartSymbol } from "../Chart";
 import { ChartCard } from "../ChartCard";
 import { StateView } from "../StateView";
 import {
@@ -38,47 +37,6 @@ function isSectorNode(node: HeatmapSectorNode | HeatmapLeafNode): node is Heatma
   return "children" in node && Array.isArray(node.children);
 }
 
-function useTreemapClick(
-  containerRef: RefObject<HTMLDivElement | null>,
-  onSelectSymbol?: (symbol: string) => void,
-) {
-  const cbRef = useRef(onSelectSymbol);
-  cbRef.current = onSelectSymbol;
-
-  useEffect(() => {
-    const root = containerRef.current;
-    if (!root) return;
-
-    let attached: echarts.ECharts | null = null;
-    const handler = (params: unknown) => {
-      const p = params as { data?: { symbol?: string } };
-      const sym = p.data?.symbol;
-      if (typeof sym === "string" && sym.length > 0) {
-        cbRef.current?.(sym);
-      }
-    };
-
-    const bind = () => {
-      const el = root.querySelector<HTMLElement>(".echarts-for-react");
-      if (!el) return;
-      const instance = echarts.getInstanceByDom(el);
-      if (instance && instance !== attached) {
-        attached?.off("click", handler);
-        instance.on("click", handler);
-        attached = instance;
-      }
-    };
-
-    bind();
-    const observer = new MutationObserver(() => bind());
-    observer.observe(root, { childList: true, subtree: true });
-    return () => {
-      observer.disconnect();
-      attached?.off("click", handler);
-    };
-  }, [containerRef]);
-}
-
 /**
  * Interactive ECharts Treemap P&L heatmap for Dashboard.
  * Area encodes market value (portfolio weight); diverging M3 color scale encodes return % or P&L $.
@@ -94,9 +52,13 @@ export function PortfolioPnlHeatmap({
   const [groupMode, setGroupMode] = usePref<HeatmapGroupMode>("heatmap-group-mode", "sector");
   const [metric, setMetric] = usePref<PositionPnlMetric>("heatmap-metric", "pct");
   const [activeSector, setActiveSector] = useState<string | null>(null);
-  const chartWrapRef = useRef<HTMLDivElement>(null);
-
-  useTreemapClick(chartWrapRef, onSelectSymbol);
+  const selectChartSymbol = useCallback(
+    (params: unknown) => {
+      const symbol = chartSymbol(params);
+      if (symbol) onSelectSymbol?.(symbol);
+    },
+    [onSelectSymbol],
+  );
 
   const heatmap = useMemo(
     () => buildHeatmapData(items, metric, groupMode, activeSector),
@@ -373,9 +335,11 @@ export function PortfolioPnlHeatmap({
           })}
         </div>
 
-        <div ref={chartWrapRef} className="heatmap-stage" data-testid="pnl-heatmap-chart">
+        <div className="heatmap-stage" data-testid="pnl-heatmap-chart">
           <Chart
             option={option}
+            kind="treemap"
+            onClick={selectChartSymbol}
             height={290}
             label={`Portfolio P&L treemap heatmap across ${items.length} positions`}
           />

@@ -11,7 +11,7 @@ test("paper-only GET sequence checks auth and never returns financial data", asy
     seen.push([url.pathname, options]);
     if (!options.headers.Authorization) return json({}, 401);
     const payloads = {
-      "/account": { paper: true },
+      "/account": { paper: true, paper_verified: true },
       "/systematic/overview": { strategies: [] },
       "/systematic/automation": { config: { mode: "off" } },
       "/risk/summary": { limits: [] },
@@ -52,4 +52,29 @@ test("refuses public plaintext transport, ambiguous auth, and unauthenticated ac
     smoke(env, async () => json({ paper: true })),
     /was not denied/,
   );
+});
+
+test("refuses configured paper mode without broker evidence", async () => {
+  const seen = [];
+  await assert.rejects(
+    smoke(env, async (url, options) => {
+      seen.push(url.pathname);
+      return options.headers.Authorization
+        ? json({ paper: true, paper_verified: false })
+        : json({}, 401);
+    }),
+    /unexpected response contract/,
+  );
+  assert.deepEqual(seen, ["/account", "/account"]);
+});
+
+test("browser guard denies writes and cross-origin requests", async () => {
+  const { allowsRead } = await import("./paper-browser-smoke.mjs");
+  const origin = "https://paper.example.test";
+  assert.equal(allowsRead(origin, `${origin}/account`, "GET"), true);
+  assert.equal(allowsRead(origin, `${origin}/account`, "HEAD"), true);
+  assert.equal(allowsRead(origin, `${origin}/orders`, "POST"), false);
+  assert.equal(allowsRead(origin, `${origin}/orders`, "DELETE"), false);
+  assert.equal(allowsRead(origin, "https://other.example.test/account", "GET"), false);
+  assert.equal(allowsRead(origin, "http://paper.example.test/account", "GET"), false);
 });
