@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { api, detail } from "../api/client";
+import { api, detail, errorStatus } from "../api/client";
 import { invalidateAutomation, invalidateTrading } from "../api/invalidation";
 import { useAutomationQuery, useGraveyardQuery, useSystematicOverviewQuery } from "../api/queries";
 import type { components } from "../api/schema";
@@ -273,30 +273,42 @@ export function Strategies() {
   );
 }
 
-function Pause({ name, config }: { name: string; config: Config }) {
-  const [open, setOpen] = useState(false);
+function Pause({ name, config, revision }: { name: string; config: Config; revision: string }) {
+  const [review, setReview] = useState<{ config: Config; revision: string }>();
   const client = useQueryClient();
   const phone = usePhone();
-  const paused = (config.paused ?? []).includes(name as never);
+  const currentPaused = (config.paused ?? []).includes(name as never);
+  const paused = (review?.config.paused ?? []).includes(name as never);
+  const conflict = Boolean(review && review.revision !== revision);
   const save = api.useMutation("put", "/systematic/automation", {
+    onError: (error) => {
+      if ([412, 428].includes(errorStatus(error) ?? 0)) void invalidateAutomation(client);
+    },
     onSuccess: () => {
       void invalidateAutomation(client);
-      setOpen(false);
+      setReview(undefined);
       notifySuccess(paused ? `Resumed ${name}` : `Paused ${name}`);
     },
   });
   const next = paused
-    ? (config.paused ?? []).filter((item) => item !== name)
-    : [...(config.paused ?? []), name];
+    ? (review?.config.paused ?? []).filter((item) => item !== name)
+    : [...(review?.config.paused ?? []), name];
   if (phone) return null;
   return (
     <>
-      <Button icon={paused ? "play" : "pause"} onClick={() => setOpen(true)}>
-        {paused ? "Resume" : "Pause"}
+      <Button
+        icon={currentPaused ? "play" : "pause"}
+        disabled={!revision}
+        onClick={() => {
+          save.reset();
+          setReview({ config, revision });
+        }}
+      >
+        {currentPaused ? "Resume" : "Pause"}
       </Button>
       <Dialog
-        isOpen={open}
-        onClose={() => setOpen(false)}
+        isOpen={Boolean(review)}
+        onClose={() => setReview(undefined)}
         title={paused ? "Resume strategy" : "Pause strategy"}
       >
         <DialogBody>
@@ -305,16 +317,28 @@ function Pause({ name, config }: { name: string; config: Config }) {
               ? "The strategy is chosen again when it passes its checks; the next run trades it."
               : "The next run sells what this strategy holds and leaves it out until resumed."}
           </p>
+          {conflict ? (
+            <Callout intent="warning">
+              Autopilot settings changed. Close this dialog and review the current settings.
+            </Callout>
+          ) : null}
           {save.error ? <Callout intent="danger">{detail(save.error)}</Callout> : null}
         </DialogBody>
         <DialogFooter
           actions={
             <>
-              <Button onClick={() => setOpen(false)}>Cancel</Button>
+              <Button onClick={() => setReview(undefined)}>Cancel</Button>
               <Button
                 intent="primary"
                 loading={save.isPending}
-                onClick={() => save.mutate({ body: { ...config, paused: next as never } })}
+                disabled={!review || conflict}
+                onClick={() => {
+                  if (review && !conflict)
+                    save.mutate({
+                      body: { ...review.config, paused: next as never },
+                      params: { header: { "If-Match": review.revision } },
+                    });
+                }}
               >
                 {paused ? "Resume" : "Pause"}
               </Button>
@@ -597,7 +621,9 @@ export function StrategyDetail() {
         actions={
           <>
             <DefinitionActions name={name} />
-            {config ? <Pause name={name} config={config} /> : null}
+            {config && data?.status.config_revision ? (
+              <Pause name={name} config={config} revision={data.status.config_revision} />
+            ) : null}
           </>
         }
       />

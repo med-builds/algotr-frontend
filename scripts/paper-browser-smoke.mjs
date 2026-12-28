@@ -44,13 +44,26 @@ async function inspectWorkspace(page, path, label) {
       await page.getByRole("button", { name: "Advanced sweep parameters" }).click();
       await page.getByLabel("Years", { exact: true }).waitFor();
       break;
-    case "/ui/settings":
-      await page.getByLabel("Mode", { exact: true }).waitFor();
+    case "/ui/settings": {
+      const mode = page.getByLabel("Mode", { exact: true });
+      await mode.waitFor();
+      // Exercise the reviewed draft without ever sending a settings mutation.
+      const saved = await mode.inputValue();
+      await mode.selectOption(saved === "off" ? "dry-run" : "off");
+      await page.getByText("Unsaved changes", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Discard changes", exact: true }).click();
+      if ((await mode.inputValue()) !== saved) throw new Error("Discard did not restore mode");
+      await page
+        .getByRole("button", { name: "Defaults", exact: true })
+        .and(page.locator(":enabled"))
+        .waitFor();
       await page.getByRole("tab", { name: "Alerts", exact: true }).click();
       await page.getByRole("heading", { name: "Alert channels" }).waitFor();
+      await page.locator("#webhook:enabled").waitFor();
       await page.getByRole("tab", { name: "Trading controls", exact: true }).click();
-      await page.getByLabel("Mode", { exact: true }).waitFor();
+      await mode.waitFor();
       break;
+    }
   }
 }
 

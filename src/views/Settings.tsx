@@ -19,7 +19,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { api, detail } from "../api/client";
+import { api, detail, errorStatus } from "../api/client";
 import { invalidateSettings } from "../api/invalidation";
 import { useAutomationQuery } from "../api/queries";
 import type { components } from "../api/schema";
@@ -296,10 +296,21 @@ function RiskLimits() {
   const phone = usePhone();
   const client = useQueryClient();
   const limits = api.useQuery("get", "/settings/limits");
-  const { draft, dirty, conflict, setDraft, discard } = useServerDraft(limits.data);
+  const saved = useMemo(() => {
+    if (!limits.data) return undefined;
+    const { settings_revision: _revision, ...values } = limits.data;
+    return values;
+  }, [limits.data]);
+  const { draft, revision, dirty, conflict, setDraft, discard } = useServerDraft(
+    saved,
+    limits.data?.settings_revision,
+  );
   const [confirming, setConfirming] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmReset, setConfirmReset] = useState<string>();
   const save = api.useMutation("put", "/settings/limits", {
+    onError: (error) => {
+      if ([412, 428].includes(errorStatus(error) ?? 0)) void invalidateSettings(client);
+    },
     onSuccess: async () => {
       await invalidateSettings(client);
       discard();
@@ -308,18 +319,22 @@ function RiskLimits() {
     },
   });
   const reset = api.useMutation("delete", "/settings/limits", {
+    onError: (error) => {
+      if ([412, 428].includes(errorStatus(error) ?? 0)) void invalidateSettings(client);
+    },
     onSuccess: async () => {
       await invalidateSettings(client);
       discard();
       void notifyInfo("Risk limits restored to defaults");
-      setConfirmReset(false);
+      setConfirmReset(undefined);
       setConfirming(false);
     },
   });
-  const found = limits.data && draft ? changes(LIMITS, limits.data, draft) : [];
+  const found = saved && draft ? changes(LIMITS, saved, draft) : [];
   const invalid = hasFieldErrors(LIMITS, draft);
   useUnsavedWarning(!phone && dirty);
-  const blocked = phone || limits.isError || conflict || save.isPending || reset.isPending;
+  const blocked =
+    phone || !revision || limits.isError || conflict || save.isPending || reset.isPending;
   return (
     <section className="panel stack">
       <div className="panel-head">
@@ -330,7 +345,10 @@ function RiskLimits() {
               small
               outlined
               disabled={blocked || dirty}
-              onClick={() => setConfirmReset(true)}
+              onClick={() => {
+                reset.reset();
+                setConfirmReset(revision);
+              }}
             >
               Defaults
             </Button>
@@ -338,7 +356,10 @@ function RiskLimits() {
               small
               intent="primary"
               disabled={blocked || !dirty || !found.length || invalid}
-              onClick={() => setConfirming(true)}
+              onClick={() => {
+                save.reset();
+                setConfirming(true);
+              }}
             >
               Review changes
             </Button>
@@ -350,6 +371,11 @@ function RiskLimits() {
           Desktop required to edit or reset risk limits. Current thresholds are read-only on mobile.
         </Callout>
       ) : null}
+      {!phone && draft && !revision ? (
+        <Callout intent="warning" compact>
+          Settings revision unavailable. Refresh before editing.
+        </Callout>
+      ) : null}
       {!phone ? (
         <DraftActions
           dirty={dirty}
@@ -357,6 +383,7 @@ function RiskLimits() {
           pending={save.isPending || reset.isPending}
           discard={() => {
             discard();
+            save.reset();
             setConfirming(false);
           }}
         />
@@ -388,13 +415,14 @@ function RiskLimits() {
                 error={save.error}
                 onClose={() => setConfirming(false)}
                 onConfirm={() => {
-                  if (!blocked && dirty && !invalid) save.mutate({ body: draft });
+                  if (!blocked && revision && dirty && !invalid)
+                    save.mutate({ body: draft, params: { header: { "If-Match": revision } } });
                 }}
               />
             ) : null}
             <Dialog
-              isOpen={confirmReset && !phone}
-              onClose={() => setConfirmReset(false)}
+              isOpen={Boolean(confirmReset) && !phone}
+              onClose={() => setConfirmReset(undefined)}
               title="Restore default risk limits"
             >
               <DialogBody>
@@ -402,6 +430,12 @@ function RiskLimits() {
                   This replaces all custom risk thresholds with the platform defaults and logs the
                   change in the audit log.
                 </p>
+                {confirmReset !== revision ? (
+                  <Callout intent="warning" compact>
+                    Risk limits changed. Close this dialog and review the current values before
+                    resetting.
+                  </Callout>
+                ) : null}
                 {reset.isError ? (
                   <Callout intent="danger" compact>
                     {detail(reset.error)}
@@ -411,13 +445,14 @@ function RiskLimits() {
               <DialogFooter
                 actions={
                   <>
-                    <Button onClick={() => setConfirmReset(false)}>Cancel</Button>
+                    <Button onClick={() => setConfirmReset(undefined)}>Cancel</Button>
                     <Button
                       intent="warning"
                       loading={reset.isPending}
-                      disabled={blocked || dirty}
+                      disabled={blocked || dirty || confirmReset !== revision}
                       onClick={() => {
-                        if (!blocked && !dirty) reset.mutate({});
+                        if (!blocked && !dirty && confirmReset && confirmReset === revision)
+                          reset.mutate({ params: { header: { "If-Match": confirmReset } } });
                       }}
                     >
                       Restore defaults
@@ -448,9 +483,15 @@ function Autopilot() {
   const phone = usePhone();
   const client = useQueryClient();
   const automation = useAutomationQuery();
-  const { draft, dirty, conflict, setDraft, discard } = useServerDraft(automation.data?.config);
+  const { draft, revision, dirty, conflict, setDraft, discard } = useServerDraft(
+    automation.data?.config,
+    automation.data?.config_revision,
+  );
   const [confirming, setConfirming] = useState(false);
   const save = api.useMutation("put", "/systematic/automation", {
+    onError: (error) => {
+      if ([412, 428].includes(errorStatus(error) ?? 0)) void invalidateSettings(client);
+    },
     onSuccess: async () => {
       await invalidateSettings(client);
       discard();
@@ -495,7 +536,7 @@ function Autopilot() {
   const sleeveError = validateRangeNumber(sleeveSharePct, 0, 25, "%");
   const invalid = hasFieldErrors(AUTOPILOT, draft) || sleeveError !== null;
   useUnsavedWarning(!phone && dirty);
-  const blocked = phone || automation.isError || conflict || save.isPending;
+  const blocked = phone || !revision || automation.isError || conflict || save.isPending;
   return (
     <section className="panel stack">
       <div className="panel-head">
@@ -505,7 +546,10 @@ function Autopilot() {
             small
             intent="primary"
             disabled={blocked || !dirty || !found.length || invalid}
-            onClick={() => setConfirming(true)}
+            onClick={() => {
+              save.reset();
+              setConfirming(true);
+            }}
           >
             Review changes
           </Button>
@@ -516,6 +560,11 @@ function Autopilot() {
           Desktop required to change autopilot mode, engine, or allocation settings.
         </Callout>
       ) : null}
+      {!phone && draft && !revision ? (
+        <Callout intent="warning" compact>
+          Settings revision unavailable. Refresh before editing.
+        </Callout>
+      ) : null}
       {!phone ? (
         <DraftActions
           dirty={dirty}
@@ -523,6 +572,7 @@ function Autopilot() {
           pending={save.isPending}
           discard={() => {
             discard();
+            save.reset();
             setConfirming(false);
           }}
         />
@@ -637,7 +687,8 @@ function Autopilot() {
                 error={save.error}
                 onClose={() => setConfirming(false)}
                 onConfirm={() => {
-                  if (!blocked && dirty && !invalid) save.mutate({ body: draft });
+                  if (!blocked && revision && dirty && !invalid)
+                    save.mutate({ body: draft, params: { header: { "If-Match": revision } } });
                 }}
               />
             ) : null}
@@ -849,8 +900,14 @@ function AlertRules() {
   const phone = usePhone();
   const client = useQueryClient();
   const settings = api.useQuery("get", "/alerts/settings");
-  const { draft, dirty, conflict, setDraft, discard } = useServerDraft(settings.data?.settings);
+  const { draft, revision, dirty, conflict, setDraft, discard } = useServerDraft(
+    settings.data?.settings,
+    settings.data?.settings_revision,
+  );
   const save = api.useMutation("put", "/alerts/settings", {
+    onError: (error) => {
+      if ([412, 428].includes(errorStatus(error) ?? 0)) void invalidateSettings(client);
+    },
     onSuccess: async () => {
       await invalidateSettings(client);
       discard();
@@ -871,7 +928,7 @@ function AlertRules() {
     setDraft({ ...draft, rules: { ...rules, [kind]: { ...rule, [channel]: !rule[channel] } } });
   };
   const webhookError = validateWebhookUrl(draft?.webhook_url ?? "");
-  const blocked = phone || settings.isError || conflict || save.isPending;
+  const blocked = phone || !revision || settings.isError || conflict || save.isPending;
   useUnsavedWarning(!phone && dirty);
   return (
     <section className="panel stack">
@@ -888,7 +945,8 @@ function AlertRules() {
               disabled={blocked || !dirty || webhookError !== null}
               loading={save.isPending}
               onClick={() => {
-                if (!blocked && dirty && webhookError === null) save.mutate({ body: draft });
+                if (!blocked && revision && dirty && webhookError === null)
+                  save.mutate({ body: draft, params: { header: { "If-Match": revision } } });
               }}
             >
               Save
@@ -901,12 +959,20 @@ function AlertRules() {
           Desktop required to modify alert channel routing or webhook endpoints.
         </Callout>
       ) : null}
+      {!phone && draft && !revision ? (
+        <Callout intent="warning" compact>
+          Settings revision unavailable. Refresh before editing.
+        </Callout>
+      ) : null}
       {!phone ? (
         <DraftActions
           dirty={dirty}
           conflict={conflict}
           pending={save.isPending}
-          discard={discard}
+          discard={() => {
+            discard();
+            save.reset();
+          }}
         />
       ) : null}
       <Loadable query={settings} rows={4}>

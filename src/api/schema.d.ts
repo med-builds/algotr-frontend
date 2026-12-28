@@ -2937,18 +2937,18 @@ export interface paths {
         };
         /**
          * Read Limits
-         * @description The limits every buy is checked against now.
+         * @description The limits every buy is checked against now, with their write revision.
          */
         get: operations["read_limits_settings_limits_get"];
         /**
          * Put Limits
-         * @description Save new limits; the change is written to the audit log with what it replaced.
+         * @description Save only the reviewed limits; audit the actual replaced values.
          */
         put: operations["put_limits_settings_limits_put"];
         post?: never;
         /**
          * Reset Limits
-         * @description Go back to the limits in the environment.
+         * @description Reset only the reviewed limits to the environment defaults.
          */
         delete: operations["reset_limits_settings_limits_delete"];
         options?: never;
@@ -4036,6 +4036,8 @@ export interface components {
             kill_state: "normal" | "watch" | "reduce" | "defensive" | "flatten";
             /** Runs */
             runs: components["schemas"]["RunRecord"][];
+            /** Config Revision */
+            readonly config_revision: string;
         };
         /**
          * BacktestRequest
@@ -8675,6 +8677,25 @@ export interface components {
             /** Book Imbalance */
             book_imbalance: number;
         };
+        /** RiskLimitsView */
+        RiskLimitsView: {
+            /** Position Share */
+            position_share: number;
+            /** Daily Loss */
+            daily_loss: number;
+            /** Adv Share */
+            adv_share: number;
+            /** Spread Bps */
+            spread_bps: number;
+            /** Sector Share */
+            sector_share: number;
+            /** Correlation */
+            correlation: number;
+            /** Book Imbalance */
+            book_imbalance: number;
+            /** Settings Revision */
+            settings_revision: string;
+        };
         /** RiskSummary */
         RiskSummary: {
             /** Equity */
@@ -9047,6 +9068,8 @@ export interface components {
             email_ready: boolean;
             /** Email To */
             email_to: string | null;
+            /** Settings Revision */
+            readonly settings_revision: string;
         };
         /** Shadow */
         Shadow: {
@@ -14367,7 +14390,9 @@ export interface operations {
     update_automation_systematic_automation_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14386,6 +14411,13 @@ export interface operations {
                     "application/json": components["schemas"]["AutomationStatus"];
                 };
             };
+            /** @description Settings changed; reload and review before saving */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -14394,6 +14426,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Current settings revision required in If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -15537,7 +15576,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RiskLimits"];
+                    "application/json": components["schemas"]["RiskLimitsView"];
                 };
             };
         };
@@ -15545,7 +15584,9 @@ export interface operations {
     put_limits_settings_limits_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15561,8 +15602,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RiskLimits"];
+                    "application/json": components["schemas"]["RiskLimitsView"];
                 };
+            };
+            /** @description Settings changed; reload and review before saving */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -15573,12 +15621,21 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Current settings revision required in If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     reset_limits_settings_limits_delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15590,8 +15647,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RiskLimits"];
+                    "application/json": components["schemas"]["RiskLimitsView"];
                 };
+            };
+            /** @description Settings changed; reload and review before saving */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Current settings revision required in If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -15649,7 +15729,9 @@ export interface operations {
     put_settings_alerts_settings_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15668,6 +15750,13 @@ export interface operations {
                     "application/json": components["schemas"]["SettingsView"];
                 };
             };
+            /** @description Settings changed; reload and review before saving */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -15676,6 +15765,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Current settings revision required in If-Match */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

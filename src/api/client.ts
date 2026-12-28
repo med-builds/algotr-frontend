@@ -30,7 +30,7 @@ export function onAuthState(listener: (unauthorized: boolean) => void): () => vo
   return () => authListeners.delete(listener);
 }
 
-const NON_RETRYABLE_STATUSES = new Set([400, 401, 403, 404, 405, 409, 422]);
+const NON_RETRYABLE_STATUSES = new Set([400, 401, 403, 404, 405, 409, 412, 422, 428]);
 
 export function errorStatus(error: unknown): number | undefined {
   if (error && typeof error === "object" && "status" in error) {
