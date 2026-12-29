@@ -8,6 +8,7 @@ import { isStandardPath, setExperience } from "./experience";
 import { usePhone } from "./mobile";
 import { VIEWS } from "./Sidebar";
 import { useSymbolDrawer } from "./symbolDrawer";
+import { useThemeControl } from "./theme";
 import { useTicket } from "./ticket";
 
 interface Action {
@@ -73,7 +74,10 @@ export function Hotkeys({ standard = false }: { standard?: boolean }) {
 function StandardHotkeys() {
   const navigate = useNavigate();
   const { pathname, search, hash } = useLocation();
+  const openSymbol = useSymbolDrawer();
+  const [theme, setTheme] = useThemeControl();
   const [palette, setPalette] = useState(false);
+  const [query, setQuery] = useState("");
   const escaped = useRef(0);
   useCommand("palette", () => setPalette(true));
   const returnPath = `${pathname}${search}${hash}`;
@@ -84,8 +88,51 @@ function StandardHotkeys() {
     },
     [navigate, returnPath],
   );
+  const rawTyped = query.trim();
+  const normalized = SYMBOL.test(rawTyped) ? normalizeSymbol(rawTyped) : "";
   const actions = useMemo<Action[]>(
     () => [
+      ...(normalized
+        ? [
+            {
+              key: `inspect-${normalized}`,
+              label: `Inspect ${normalized}`,
+              hint: "Symbol",
+              matchText: `${rawTyped} quote position shariah`,
+              run: () => {
+                focusSymbol(normalized);
+                openSymbol(normalized);
+              },
+            },
+            {
+              key: `chart-${normalized}`,
+              label: `Chart ${normalized}`,
+              hint: "Markets",
+              matchText: `${rawTyped} chart markets`,
+              run: () => {
+                focusSymbol(normalized);
+                navigate("/markets", { state: { symbol: normalized, standardReturn: returnPath } });
+              },
+            },
+          ]
+        : []),
+      {
+        key: "switch-technical",
+        label: "Switch to Technical workspace",
+        hint: "Mode",
+        matchText: "advanced terminal pro mode charts research",
+        run: () => {
+          setExperience("advanced");
+          if (pathname === "/setup") navigate("/");
+        },
+      },
+      {
+        key: "toggle-theme",
+        label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme",
+        hint: "Appearance",
+        matchText: "theme dark light mode color",
+        run: () => setTheme(theme === "dark" ? "light" : "dark"),
+      },
       {
         key: "setup",
         label: "Review account setup",
@@ -112,14 +159,14 @@ function StandardHotkeys() {
       },
       { key: "halt", label: "Emergency stop", hint: "Safety", run: () => emit("halt") },
     ],
-    [go, navigate, returnPath],
+    [normalized, rawTyped, theme, setTheme, pathname, openSymbol, go, navigate, returnPath],
   );
   const hotkeys = useMemo<HotkeyConfig[]>(
     () => [
       {
         combo: "mod+k",
         global: true,
-        label: "Search workspaces and tools",
+        label: "Search symbols, workspaces, and actions",
         preventDefault: true,
         onKeyDown: () => setPalette(true),
       },
@@ -147,14 +194,19 @@ function StandardHotkeys() {
     <Omnibar<Action>
       isOpen={palette}
       items={actions}
+      onQueryChange={setQuery}
       itemRenderer={renderAction}
       itemPredicate={matches}
       onItemSelect={(action) => {
         setPalette(false);
+        setQuery("");
         action.run();
       }}
-      onClose={() => setPalette(false)}
-      inputProps={{ ...INPUT, placeholder: "Search workspaces, tools, or setup…" }}
+      onClose={() => {
+        setPalette(false);
+        setQuery("");
+      }}
+      inputProps={{ ...INPUT, placeholder: "Type a symbol (e.g. SPUS), workspace, or action…" }}
       overlayProps={OVERLAY}
       resetOnSelect
       noResults={NO_RESULTS}
@@ -166,6 +218,7 @@ function AdvancedHotkeys() {
   const navigate = useNavigate();
   const ticket = useTicket();
   const openSymbol = useSymbolDrawer();
+  const [theme, setTheme] = useThemeControl();
   const symbol = useFocusedSymbol();
   const phone = usePhone();
   const [palette, setPalette] = useState(false);
@@ -449,9 +502,26 @@ function AdvancedHotkeys() {
             },
           ]
         : []),
+      {
+        key: "switch-standard",
+        label: "Switch to Standard workspace",
+        hint: "Mode",
+        matchText: "standard overview simple plain mode",
+        run: () => {
+          setExperience("standard");
+          navigate("/");
+        },
+      },
+      {
+        key: "toggle-theme",
+        label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme",
+        hint: "Appearance",
+        matchText: "theme dark light mode color",
+        run: () => setTheme(theme === "dark" ? "light" : "dark"),
+      },
       { key: "halt", label: "Kill switch", hint: "Esc Esc", run: () => emit("halt") },
     ],
-    [normalized, rawTyped, phone, symbol, navigate, ticket, openSymbol],
+    [normalized, rawTyped, phone, symbol, theme, setTheme, navigate, ticket, openSymbol],
   );
   return (
     <>

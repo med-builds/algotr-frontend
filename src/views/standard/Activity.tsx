@@ -10,10 +10,20 @@ import {
   useOpenOrdersQuery,
 } from "../../api/queries";
 import type { components } from "../../api/schema";
-import { quantity, time } from "../../format";
+import { percent, quantity, time } from "../../format";
 import { useDetailLevel } from "../../shell/detailLevel";
+import { type DecisionFilter, decisionHighlights, filterDecisions } from "./insights";
 import { currency, observed } from "./model";
-import { DecisionRow, EvidenceNote, LinkAction, Page, Panel, Pill, Unavailable } from "./shared";
+import {
+  DecisionRow,
+  EvidenceNote,
+  LinkAction,
+  Page,
+  Panel,
+  Pill,
+  SymbolButton,
+  Unavailable,
+} from "./shared";
 
 type Schema = components["schemas"];
 
@@ -23,47 +33,53 @@ function Trace({ id }: { id: string }) {
   });
   const trace = observed(query);
   if (!trace) return <Unavailable name="linked execution records" query={query} />;
+  const commands = Array.isArray(trace.commands) ? trace.commands : [];
   return (
     <div className="consumer-trace">
-      {trace.commands.length ? (
-        trace.commands.map((item, index) => (
-          <div className="consumer-item" key={item.command?.id ?? index}>
-            <strong>
-              {item.command
-                ? `Execution request: ${item.command.status}`
-                : "Request record unavailable"}
-            </strong>
-            {item.command?.error && <p>{item.command.error}</p>}
-            {item.events.map((event) => (
-              <p key={event.id}>
-                {time(event.time)} · {event.status}
-              </p>
-            ))}
-            {item.node_orders.map((order) => (
-              <p key={order.client_order_id}>
-                {order.instrument_id} · {order.status} · filled {order.filled_qty} of{" "}
-                {order.quantity}
-              </p>
-            ))}
-            {item.fills.length ? (
-              item.fills.map((fill) => (
-                <p key={fill.trade_id}>
-                  <strong>Recorded fill</strong> · {fill.side} {fill.quantity} {fill.instrument_id}{" "}
-                  at {fill.price} · {time(fill.time)}
+      {commands.length ? (
+        commands.map((item, index) => {
+          const events = Array.isArray(item.events) ? item.events : [];
+          const nodeOrders = Array.isArray(item.node_orders) ? item.node_orders : [];
+          const fills = Array.isArray(item.fills) ? item.fills : [];
+          return (
+            <div className="consumer-item" key={item.command?.id ?? index}>
+              <strong>
+                {item.command
+                  ? `Execution request: ${item.command.status}`
+                  : "Request record unavailable"}
+              </strong>
+              {item.command?.error && <p>{item.command.error}</p>}
+              {events.map((event) => (
+                <p key={event.id}>
+                  {time(event.time)} · {event.status}
                 </p>
-              ))
-            ) : (
-              <p>No linked fill records returned.</p>
-            )}
-            <details className="consumer-details">
-              <summary>Record identifiers</summary>
-              <p>Request: {item.command?.id ?? "Unavailable"}</p>
-              {item.node_orders.map((order) => (
-                <p key={order.client_order_id}>{order.client_order_id}</p>
               ))}
-            </details>
-          </div>
-        ))
+              {nodeOrders.map((order) => (
+                <p key={order.client_order_id}>
+                  {order.instrument_id} · {order.status} · filled {order.filled_qty} of{" "}
+                  {order.quantity}
+                </p>
+              ))}
+              {fills.length ? (
+                fills.map((fill) => (
+                  <p key={fill.trade_id}>
+                    <strong>Recorded fill</strong> · {fill.side} {fill.quantity}{" "}
+                    {fill.instrument_id} at {fill.price} · {time(fill.time)}
+                  </p>
+                ))
+              ) : (
+                <p>No linked fill records returned.</p>
+              )}
+              <details className="consumer-details">
+                <summary>Record identifiers</summary>
+                <p>Request: {item.command?.id ?? "Unavailable"}</p>
+                {nodeOrders.map((order) => (
+                  <p key={order.client_order_id}>{order.client_order_id}</p>
+                ))}
+              </details>
+            </div>
+          );
+        })
       ) : (
         <p>
           No execution requests linked to this decision in the returned records. This does not rule
@@ -78,31 +94,61 @@ function DecisionDetails({ decision }: { decision: Schema["TradeDecision"] }) {
   const [level] = useDetailLevel();
   const detailed = level === "detailed";
   const [open, setOpen] = useState(detailed);
+  const info = decisionHighlights(decision);
   return (
     <details className="consumer-details" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>Why this decision? View linked execution</summary>
-      <p>
-        <strong>Risk check:</strong>{" "}
-        {decision.risk_assessment?.approved === true
-          ? "Reported approved"
-          : "Not approved or unavailable"}
-      </p>
+      <dl className="consumer-diagnostic-grid compact">
+        <div>
+          <dt>Risk check</dt>
+          <dd>{info.riskLabel}</dd>
+        </div>
+        <div>
+          <dt>Shariah check</dt>
+          <dd>{info.shariahLabel}</dd>
+        </div>
+        <div>
+          <dt>Strategy</dt>
+          <dd>{info.strategy}</dd>
+        </div>
+        {info.confidence != null && (
+          <div>
+            <dt>Confidence</dt>
+            <dd>{percent(info.confidence, 0)}</dd>
+          </div>
+        )}
+        {info.uncertainty != null && (
+          <div>
+            <dt>Uncertainty</dt>
+            <dd>{percent(info.uncertainty, 0)}</dd>
+          </div>
+        )}
+        {info.regime && (
+          <div>
+            <dt>Market regime</dt>
+            <dd>{info.regime.replaceAll("_", " ")}</dd>
+          </div>
+        )}
+        {info.evidenceCount > 0 && (
+          <div>
+            <dt>Evidence links</dt>
+            <dd>{info.evidenceCount} records</dd>
+          </div>
+        )}
+      </dl>
       {[...new Set(decision.risk_assessment?.reasons ?? [])].map((reason) => (
-        <p key={reason}>{reason}</p>
+        <p key={reason}>
+          <strong>Risk note:</strong> {reason}
+        </p>
       ))}
-      <p>
-        <strong>Shariah check:</strong>{" "}
-        {decision.shariah_assessment?.allowed === true
-          ? "Reported eligible"
-          : "Not eligible or unavailable"}{" "}
-        · {decision.shariah_assessment?.rationale ?? "No screening explanation recorded"}
-      </p>
-      <p>
-        <strong>Strategy:</strong> {decision.strategy}
-      </p>
+      {decision.shariah_assessment?.rationale && (
+        <p>
+          <strong>Shariah rationale:</strong> {decision.shariah_assessment.rationale}
+        </p>
+      )}
       {open && <Trace id={decision.id} />}
-      <details className="consumer-details" open={detailed || undefined}>
-        <summary>Technical evidence</summary>
+      <details className="consumer-details">
+        <summary>Raw technical record (JSON)</summary>
         <pre>
           {JSON.stringify(
             {
@@ -122,21 +168,73 @@ function DecisionDetails({ decision }: { decision: Schema["TradeDecision"] }) {
   );
 }
 
+const decisionFilters: { id: DecisionFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "approved", label: "Approved" },
+  { id: "declined", label: "Declined" },
+];
+
 function Decisions() {
   const decisionsQuery = useDecisionsQuery(20);
   const decisions = observed(decisionsQuery);
+  const [filter, setFilter] = useState<DecisionFilter>("all");
+  const visible = decisions ? filterDecisions(decisions, filter) : undefined;
+  const approvedCount = decisions ? filterDecisions(decisions, "approved").length : 0;
+  const declinedCount = decisions ? filterDecisions(decisions, "declined").length : 0;
+
   return (
     <>
       <EvidenceNote />
       <Panel title="Recent decisions">
-        {!decisions ? (
+        {decisions && decisions.length > 0 && (
+          <fieldset className="consumer-filter-row" aria-label="Filter decisions">
+            {decisionFilters.map((item) => {
+              const count =
+                item.id === "all"
+                  ? decisions.length
+                  : item.id === "approved"
+                    ? approvedCount
+                    : declinedCount;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={filter === item.id ? "consumer-chip active" : "consumer-chip"}
+                  aria-pressed={filter === item.id}
+                  onClick={() => setFilter(item.id)}
+                >
+                  {item.label} ({count})
+                </button>
+              );
+            })}
+          </fieldset>
+        )}
+        {!visible ? (
           <Unavailable name="decision history" query={decisionsQuery} />
-        ) : decisions.length ? (
-          decisions.map((decision) => (
-            <DecisionRow key={decision.id} decision={decision}>
-              <DecisionDetails decision={decision} />
-            </DecisionRow>
-          ))
+        ) : visible.length ? (
+          visible.map((decision) => {
+            const info = decisionHighlights(decision);
+            return (
+              <DecisionRow
+                key={decision.id}
+                decision={decision}
+                badges={
+                  <>
+                    <Pill tone={info.riskTone}>{info.riskLabel}</Pill>
+                    <Pill tone={info.shariahTone}>{info.shariahLabel}</Pill>
+                    <span className="consumer-meta-tag">{info.strategy}</span>
+                    {info.confidence != null && (
+                      <span className="consumer-meta-tag">{percent(info.confidence, 0)} conf.</span>
+                    )}
+                  </>
+                }
+              >
+                <DecisionDetails decision={decision} />
+              </DecisionRow>
+            );
+          })
+        ) : decisions?.length ? (
+          <p className="consumer-empty">No {filter} decisions in the recent history.</p>
         ) : (
           <p className="consumer-empty">No recorded decisions yet.</p>
         )}
@@ -159,10 +257,12 @@ function Orders() {
           orders.slice(0, 20).map((order) => (
             <div className="consumer-item" key={order.id}>
               <div className="consumer-item-top">
-                <strong>
-                  {order.side === "buy" ? "Buy" : order.side === "sell" ? "Sell" : order.side}{" "}
-                  {order.symbol}
-                </strong>
+                <div className="consumer-inline-title">
+                  <span>
+                    {order.side === "buy" ? "Buy" : order.side === "sell" ? "Sell" : order.side}
+                  </span>
+                  <SymbolButton symbol={order.symbol} />
+                </div>
                 <Pill>{order.status.replaceAll("_", " ")}</Pill>
               </div>
               <p>

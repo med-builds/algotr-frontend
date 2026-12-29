@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { time } from "../../format";
 import { isStandardPath } from "../../shell/experience";
+import { useSymbolDrawer } from "../../shell/symbolDrawer";
 import { type Decision, decisionLabel } from "./model";
 
 export function Page({
@@ -100,26 +101,47 @@ export function Updated({ at }: { at: number }) {
   return <p className="consumer-note">Last received {time(new Date(at))}</p>;
 }
 
+export function SymbolButton({ symbol, className = "" }: { symbol: string; className?: string }) {
+  const openSymbol = useSymbolDrawer();
+  return (
+    <button
+      type="button"
+      className={`consumer-symbol-btn ${className}`.trim()}
+      aria-label={`Inspect ${symbol}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        openSymbol(symbol);
+      }}
+    >
+      <strong>{symbol}</strong>
+    </button>
+  );
+}
+
 export function DecisionRow({
   decision,
   children,
+  badges,
   compact = false,
 }: {
   decision: Decision;
   children?: ReactNode;
+  badges?: ReactNode;
   compact?: boolean;
 }) {
+  const approved = decision.action === "authorize" && decision.authorized;
   return (
     <div className="consumer-item">
       <div className="consumer-item-top">
         <div>
-          <strong>{decision.instrument}</strong>
+          <SymbolButton symbol={decision.instrument} />
           <p>{time(decision.as_of)}</p>
         </div>
-        <Pill tone={decision.action === "reject" ? "warning" : "neutral"}>
+        <Pill tone={approved ? "success" : decision.action === "reject" ? "warning" : "neutral"}>
           {decisionLabel(decision)}
         </Pill>
       </div>
+      {badges && <div className="consumer-badge-row">{badges}</div>}
       {!compact && <p>{decision.explanation || "No explanation recorded."}</p>}
       {children}
     </div>

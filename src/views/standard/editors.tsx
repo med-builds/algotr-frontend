@@ -3,13 +3,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 import { api, detail, errorStatus } from "../../api/client";
 import { invalidateSettings } from "../../api/invalidation";
-import { useAccountQuery, useAutomationQuery, useReadinessQuery } from "../../api/queries";
+import {
+  useAccountQuery,
+  useAutomationQuery,
+  usePositionsQuery,
+  useReadinessQuery,
+} from "../../api/queries";
 import type { components } from "../../api/schema";
 import { percent, time } from "../../format";
 import { useServerDraft } from "../../forms/serverDraft";
 import { useDetailLevel } from "../../shell/detailLevel";
 import { accountEnvironment } from "../../shell/env";
 import { usePhone } from "../../shell/mobile";
+import { type LimitUsage, riskUtilization } from "./insights";
 import {
   automationChangeBlock,
   automationSummary,
@@ -420,19 +426,50 @@ const fields: { key: keyof Limits; label: string; help: string; min: number; max
   },
 ];
 
+function LimitMeter({ usage }: { usage: LimitUsage }) {
+  const fillPct = Math.min(100, Math.max(0, usage.ratio * 100));
+  return (
+    <div className={`consumer-limit-meter ${usage.status}`}>
+      <div className="consumer-limit-meta">
+        <span>{usage.subject}</span>
+        <strong>
+          {percent(usage.used, 1)} / {percent(usage.limit, 1)}
+          {usage.status === "breach" ? " · Over cap" : usage.status === "warn" ? " · Near cap" : ""}
+        </strong>
+      </div>
+      <div
+        className="consumer-meter-track"
+        role="progressbar"
+        aria-valuenow={Math.round(fillPct)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`${usage.subject} usage`}
+      >
+        <div className="consumer-meter-fill" style={{ width: `${fillPct}%` }} />
+      </div>
+    </div>
+  );
+}
+
 export function RiskEditor({ compact = false }: { compact?: boolean } = {}) {
   const [editing, setEditing] = useState(!compact);
   const phone = usePhone();
   const client = useQueryClient();
   const accountQuery = useAccountQuery();
+  const positionsQuery = usePositionsQuery();
   const limitsQuery = api.useQuery("get", "/settings/limits");
   const account = observed(accountQuery);
+  const positions = observed(positionsQuery);
   const limits = observed(limitsQuery);
   const saved = useMemo(() => {
     if (!limits) return undefined;
     const { settings_revision: _revision, ...values } = limits;
     return values;
   }, [limits]);
+  const usage = useMemo(
+    () => riskUtilization(account, positions, saved),
+    [account, positions, saved],
+  );
   const { draft, revision, dirty, conflict, setDraft, discard } = useServerDraft(
     saved,
     limits?.settings_revision,
@@ -497,12 +534,23 @@ export function RiskEditor({ compact = false }: { compact?: boolean } = {}) {
           {compact && (!editing || phone) ? (
             <>
               <dl className="consumer-limits">
-                {fields.map((field) => (
-                  <div key={field.key}>
-                    <dt>{field.label}</dt>
-                    <dd>{percent(saved[field.key])}</dd>
-                  </div>
-                ))}
+                {fields.map((field) => {
+                  const meter =
+                    field.key === "position_share"
+                      ? usage.position_share
+                      : field.key === "daily_loss"
+                        ? usage.daily_loss
+                        : undefined;
+                  return (
+                    <div key={field.key} className="consumer-limit-row">
+                      <div className="consumer-limit-head">
+                        <dt>{field.label}</dt>
+                        <dd>{percent(saved[field.key])}</dd>
+                      </div>
+                      {meter && <LimitMeter usage={meter} />}
+                    </div>
+                  );
+                })}
               </dl>
               {!phone && (
                 <div className="consumer-actions">

@@ -92,14 +92,10 @@ export function Shell() {
     },
     [focused, standard],
   );
-  const openSymbol = useCallback(
-    (symbol: string) => {
-      if (standard) return;
-      const clean = normalizeSymbol(symbol);
-      if (clean) setInspectedSymbol(clean);
-    },
-    [standard],
-  );
+  const openSymbol = useCallback((symbol: string) => {
+    const clean = normalizeSymbol(symbol);
+    if (clean) setInspectedSymbol(clean);
+  }, []);
   return (
     <ThemeContext.Provider value={theme}>
       <ThemeActionContext.Provider value={setTheme}>
@@ -164,9 +160,10 @@ export function Shell() {
               </footer>
               <ErrorBoundary>
                 <Suspense fallback={<ProgressBar className="route-progress" intent="primary" />}>
-                  {!standard && inspectedSymbol !== undefined ? (
+                  {inspectedSymbol !== undefined ? (
                     <SymbolDrawer
                       symbol={inspectedSymbol}
+                      readOnly={standard}
                       onClose={() => setInspectedSymbol(null)}
                     />
                   ) : null}

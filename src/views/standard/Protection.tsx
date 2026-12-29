@@ -7,14 +7,9 @@ import {
 import { time } from "../../format";
 import { useDetailLevel } from "../../shell/detailLevel";
 import { RiskEditor } from "./editors";
-import {
-  checkLabels,
-  groupedProtectionIssues,
-  observed,
-  protectionSummary,
-  stateLabels,
-} from "./model";
-import { LinkAction, Page, Panel, Pill, Unavailable } from "./shared";
+import { splitProtectionIssues } from "./insights";
+import { checkLabels, observed, protectionSummary, stateLabels } from "./model";
+import { LinkAction, Page, Panel, Pill, SymbolButton, Unavailable } from "./shared";
 
 const stateTone = {
   clear: "success",
@@ -29,7 +24,11 @@ export function SafetyChecks({ compact = false }: { compact?: boolean }) {
   const query = useReadinessQuery();
   const readiness = observed(query);
   const summary = protectionSummary(readiness);
-  const groups = readiness ? groupedProtectionIssues(readiness) : [];
+  const split = readiness ? splitProtectionIssues(readiness) : undefined;
+  const reportedCount =
+    split?.reportedGroups.reduce((total, group) => total + group.issues.length, 0) ?? 0;
+  const unreportedCount = split?.unreportedChecks.length ?? 0;
+
   return (
     <Panel title="Safety checks">
       {query.isPending ? (
@@ -38,8 +37,14 @@ export function SafetyChecks({ compact = false }: { compact?: boolean }) {
         <>
           <div className="consumer-status-line">
             <Pill tone={summary.tone}>{summary.title}</Pill>
-            {summary.count != null && summary.count > 0 && (
-              <span className="consumer-note">{summary.count} checks need attention</span>
+            {readiness && (reportedCount > 0 || unreportedCount > 0) && (
+              <span className="consumer-note">
+                {reportedCount > 0 && unreportedCount > 0
+                  ? `${reportedCount} reported ${reportedCount === 1 ? "issue" : "issues"} · ${unreportedCount} not reported`
+                  : reportedCount > 0
+                    ? `${reportedCount} reported ${reportedCount === 1 ? "issue" : "issues"}`
+                    : `${unreportedCount} ${unreportedCount === 1 ? "check" : "checks"} not reported yet`}
+              </span>
             )}
           </div>
           <p>{summary.description}</p>
@@ -47,9 +52,9 @@ export function SafetyChecks({ compact = false }: { compact?: boolean }) {
             <Unavailable name="safety checks" query={query} />
           ) : (
             <>
-              {groups.length > 0 && (
+              {split && split.reportedGroups.length > 0 && (
                 <div className="consumer-issue-groups">
-                  {groups.map((group) => (
+                  {split.reportedGroups.map((group) => (
                     <section key={group.id} className="consumer-issue" aria-label={group.title}>
                       <div className="consumer-item-top">
                         <h3>{group.title}</h3>
@@ -60,36 +65,46 @@ export function SafetyChecks({ compact = false }: { compact?: boolean }) {
                               : "warning"
                           }
                         >
-                          {group.issues.length} {group.issues.length === 1 ? "issue" : "issues"}
+                          {group.issues.length} {group.issues.length === 1 ? "blocker" : "blockers"}
                         </Pill>
                       </div>
                       <p>{group.help}</p>
-                      <details className="consumer-details" open={detailed || undefined}>
-                        <summary>
-                          See {group.issues.length === 1 ? "the reason" : "reasons"}
-                        </summary>
-                        {group.issues.map((check) => (
-                          <div
-                            key={`${check.name}:${check.reported ? check.detail : "missing"}:${check.state}`}
-                            className="consumer-issue-record"
-                          >
-                            <div className="consumer-item-top">
-                              <strong>{checkLabels[check.name] ?? check.name}</strong>
-                              <Pill tone={stateTone[check.state]}>
-                                {check.reported ? stateLabels[check.state] : "No result"}
-                              </Pill>
-                            </div>
-                            <p>{check.detail}</p>
+                      {group.issues.map((check) => (
+                        <div
+                          key={`${check.name}:${check.detail}:${check.state}`}
+                          className="consumer-issue-record"
+                        >
+                          <div className="consumer-item-top">
+                            <strong>{checkLabels[check.name] ?? check.name}</strong>
+                            <Pill tone={stateTone[check.state]}>{stateLabels[check.state]}</Pill>
                           </div>
-                        ))}
-                      </details>
+                          <p>{check.detail}</p>
+                        </div>
+                      ))}
                       {!compact && <LinkAction to={group.to}>{group.action}</LinkAction>}
                     </section>
                   ))}
                 </div>
               )}
+              {split && split.unreportedChecks.length > 0 && (
+                <details className="consumer-details" open={detailed || undefined}>
+                  <summary>
+                    Not yet reported ({split.unreportedChecks.length}{" "}
+                    {split.unreportedChecks.length === 1 ? "check" : "checks"})
+                  </summary>
+                  <p className="consumer-note">
+                    These required checks were not included in the latest backend response and must
+                    report clear before practice trading can run.
+                  </p>
+                  <ul className="consumer-unreported-list">
+                    {split.unreportedChecks.map((check) => (
+                      <li key={check.name}>{checkLabels[check.name] ?? check.name}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
               <details className="consumer-details" open={detailed || undefined}>
-                <summary>All reported checks</summary>
+                <summary>All reported checks ({readiness.checks.length})</summary>
                 {readiness.checks.length ? (
                   readiness.checks.map((check) => (
                     <div
@@ -146,7 +161,7 @@ function AccountRecords() {
           holdings.map((holding) => (
             <div key={holding.symbol} className="consumer-item">
               <div className="consumer-item-top">
-                <strong>{holding.symbol}</strong>
+                <SymbolButton symbol={holding.symbol} />
                 <Pill tone={holding.screening.allowed ? "success" : "danger"}>
                   {holding.screening.allowed ? "Reported eligible" : "Not eligible"}
                 </Pill>
@@ -188,7 +203,7 @@ export default function Protection() {
   return (
     <Page
       title="Protection"
-      description="See what needs attention before practice trading and review your current limits."
+      description="Live guardrail utilization, active safety blockers, and account screening records."
     >
       <SafetyChecks />
       <RiskEditor compact />

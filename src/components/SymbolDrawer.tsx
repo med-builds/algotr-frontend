@@ -11,7 +11,7 @@ import {
 } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { api, detail } from "../api/client";
 import { invalidateTrading } from "../api/invalidation";
 import {
@@ -66,10 +66,20 @@ function orderBadgeValue(status: string): string {
  * Combines live quote, held position, Shariah compliance verdict, open orders,
  * decision intelligence context, personal thesis notes, and desktop-gated trade actions.
  */
-export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClose: () => void }) {
+export function SymbolDrawer({
+  symbol,
+  readOnly = false,
+  onClose,
+}: {
+  symbol: string | null;
+  readOnly?: boolean;
+  onClose: () => void;
+}) {
   const isOpen = Boolean(symbol);
   const phone = usePhone();
+  const canTrade = !phone && !readOnly;
   const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
   const openTicket = useTicket();
   const client = useQueryClient();
   const { theses, entries, setThesis } = useJournalStore();
@@ -173,10 +183,11 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
     },
   });
 
+  const latestClose = Array.isArray(latest.data) ? latest.data.at(-1)?.close : undefined;
   const midPrice =
     quote && quote.bid_price > 0 && quote.ask_price > 0
       ? (quote.bid_price + quote.ask_price) / 2
-      : (latest.data?.at(-1)?.close ?? holding?.price ?? null);
+      : (latestClose ?? holding?.price ?? null);
 
   const spreadBps =
     quote && quote.bid_price > 0 && quote.ask_price > 0 && midPrice
@@ -184,7 +195,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
       : null;
 
   const handleTrade = (side: "buy" | "sell") => {
-    if (phone) return;
+    if (!canTrade) return;
     const px =
       side === "buy"
         ? (quote?.ask_price ?? midPrice ?? undefined)
@@ -195,7 +206,11 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
 
   const handleOpenChart = () => {
     onClose();
-    navigate("/markets", { state: { symbol: pair } });
+    navigate("/markets", {
+      state: readOnly
+        ? { symbol: pair, standardReturn: `${pathname}${search}${hash}` }
+        : { symbol: pair },
+    });
   };
 
   const handleSaveThesis = () => {
@@ -228,7 +243,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
       {pair ? (
         <div className="drawer-pad stack">
           <div className="symbol-drawer-actions">
-            {!phone ? (
+            {canTrade ? (
               <>
                 <Button intent="success" icon="arrow-up" onClick={() => handleTrade("buy")}>
                   Buy {pair}
@@ -241,7 +256,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
             <Button outlined icon="timeline-line-chart" onClick={handleOpenChart}>
               Full chart
             </Button>
-            {!phone ? (
+            {canTrade ? (
               <Button outlined icon="shield" onClick={() => setEvalOpen(true)}>
                 Evaluate
               </Button>
@@ -414,8 +429,8 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
                   {reliability.data.stale_sessions} · Dups {reliability.data.duplicate_timestamps} ·
                   Anomalies {reliability.data.anomalies}
                 </span>
-                {reliability.data.reasons.length > 0 ? (
-                  <p className="muted m-0">{reliability.data.reasons.join(" · ")}</p>
+                {(reliability.data.reasons ?? []).length > 0 ? (
+                  <p className="muted m-0">{reliability.data.reasons?.join(" · ")}</p>
                 ) : null}
               </div>
             ) : reliability.isLoading ? (
@@ -459,7 +474,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
                     <th className="right">Qty</th>
                     <th className="right">Limit</th>
                     <th>Status</th>
-                    {!phone ? <th className="right">Action</th> : null}
+                    {canTrade ? <th className="right">Action</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -475,7 +490,7 @@ export function SymbolDrawer({ symbol, onClose }: { symbol: string | null; onClo
                           compact
                         />
                       </td>
-                      {!phone ? (
+                      {canTrade ? (
                         <td className="right">
                           <Button
                             small

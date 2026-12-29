@@ -7,8 +7,10 @@ import {
   usePositionsQuery,
   useReadinessQuery,
 } from "../../api/queries";
-import { quantity, signedPercent, time, tone } from "../../format";
+import { percent, quantity, signedPercent, time, tone } from "../../format";
 import { readPref } from "../../shell/prefs";
+import { useSymbolDrawer } from "../../shell/symbolDrawer";
+import { portfolioAllocation, sortPositions } from "./insights";
 import {
   automationSummary,
   currency,
@@ -39,11 +41,11 @@ export default function Home() {
       ? nextHomeAction(account, automation, readiness, readPref("setup-reviewed", false))
       : undefined;
 
-  const sortedPositions = positions
-    ? [...positions].sort((a, b) => Math.abs(b.market_value) - Math.abs(a.market_value))
-    : undefined;
+  const openSymbol = useSymbolDrawer();
+  const sortedPositions = positions ? sortPositions(positions, "largest") : undefined;
+  const allocation = portfolioAllocation(account, positions);
   const topHoldings = sortedPositions?.slice(0, 5);
-  const investedValue = sortedPositions?.reduce((sum, item) => sum + item.market_value, 0);
+  const investedValue = allocation?.invested;
 
   const protectionNote = !readiness
     ? protection.description
@@ -158,27 +160,37 @@ export default function Home() {
           {!topHoldings ? (
             <Unavailable name="holdings" query={positionsQuery} />
           ) : topHoldings.length ? (
-            topHoldings.map((position) => (
-              <div className="consumer-item consumer-item-top" key={position.symbol}>
-                <div>
-                  <strong>{position.symbol}</strong>
-                  <p>
-                    {quantity(position.qty)}{" "}
-                    {position.asset_class?.includes("crypto") ? "units" : "shares"}
-                  </p>
-                </div>
-                <div className="consumer-right">
-                  <strong>{currency(position.market_value, account?.currency)}</strong>
-                  <p className={tone(position.unrealized_pl)}>
-                    {position.unrealized_pl > 0 ? "+" : ""}
-                    {currency(position.unrealized_pl, account?.currency)}
-                    {position.unrealized_plpc != null
-                      ? ` (${signedPercent(position.unrealized_plpc)})`
-                      : ""}
-                  </p>
-                </div>
-              </div>
-            ))
+            topHoldings.map((position) => {
+              const weight = allocation?.weightsBySymbol[position.symbol];
+              return (
+                <button
+                  type="button"
+                  className="consumer-item consumer-item-top consumer-row-btn"
+                  key={position.symbol}
+                  aria-label={`Inspect ${position.symbol}`}
+                  onClick={() => openSymbol(position.symbol)}
+                >
+                  <div>
+                    <strong>{position.symbol}</strong>
+                    <p>
+                      {quantity(position.qty)}{" "}
+                      {position.asset_class?.includes("crypto") ? "units" : "shares"}
+                      {weight != null && weight > 0 ? ` · ${percent(weight, 1)}` : ""}
+                    </p>
+                  </div>
+                  <div className="consumer-right">
+                    <strong>{currency(position.market_value, account?.currency)}</strong>
+                    <p className={tone(position.unrealized_pl)}>
+                      {position.unrealized_pl > 0 ? "+" : ""}
+                      {currency(position.unrealized_pl, account?.currency)}
+                      {position.unrealized_plpc != null
+                        ? ` (${signedPercent(position.unrealized_plpc)})`
+                        : ""}
+                    </p>
+                  </div>
+                </button>
+              );
+            })
           ) : (
             <p className="consumer-empty">No open holdings reported yet.</p>
           )}
