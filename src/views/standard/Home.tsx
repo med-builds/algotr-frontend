@@ -7,11 +7,14 @@ import {
   useReadinessQuery,
 } from "../../api/queries";
 import { signedPercent, tone } from "../../format";
+import { useDetailLevel } from "../../shell/detailLevel";
 import { readPref } from "../../shell/prefs";
 import { automationSummary, currency, nextHomeAction, observed, protectionSummary } from "./model";
 import { DecisionRow, LinkAction, Page, Panel, Pill, Unavailable, Updated } from "./shared";
 
 export default function Home() {
+  const [detailLevel] = useDetailLevel();
+  const detailed = detailLevel === "detailed";
   const accountQuery = useAccountQuery();
   const automationQuery = useAutomationQuery();
   const readinessQuery = useReadinessQuery();
@@ -104,6 +107,52 @@ export default function Home() {
           </p>
         </Panel>
       </div>
+      {detailed && (
+        <Panel title="System snapshot">
+          <dl className="consumer-diagnostic-grid">
+            <div>
+              <dt>Automation mode</dt>
+              <dd>{automation?.config.mode ?? "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt>Execution state</dt>
+              <dd>{automation?.kill_state ?? "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt>Strategy engine</dt>
+              <dd>{automation?.config.engine ?? "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt>Configured strategies</dt>
+              <dd>{automation?.config.strategies.join(", ") || "None reported"}</dd>
+            </div>
+            <div>
+              <dt>Readiness result</dt>
+              <dd>{readiness?.state ?? "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt>Readiness checked</dt>
+              <dd>
+                {readiness?.checked_at
+                  ? new Date(readiness.checked_at).toLocaleString()
+                  : "Unavailable"}
+              </dd>
+            </div>
+            <div>
+              <dt>Configuration revision</dt>
+              <dd>{automation?.config_revision ?? "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt>Order authorization</dt>
+              <dd>
+                {readiness?.authorization_verified === false
+                  ? "Individual orders still need approval"
+                  : "Unavailable"}
+              </dd>
+            </div>
+          </dl>
+        </Panel>
+      )}
       <Panel
         title="Recent decisions"
         action={<LinkAction to="/command-center">View activity</LinkAction>}

@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useAccountQuery, usePositionsQuery } from "../../api/queries";
-import { day, quantity, time, tone } from "../../format";
+import { day, percent, quantity, time, tone } from "../../format";
+import { useDetailLevel } from "../../shell/detailLevel";
 import { currency, observed } from "./model";
 import { LinkAction, Page, Panel, Unavailable, Updated } from "./shared";
 
@@ -16,11 +17,16 @@ const periods = [
 ] as const;
 
 export default function Portfolio() {
+  const [detailLevel] = useDetailLevel();
+  const detailed = detailLevel === "detailed";
   const accountQuery = useAccountQuery();
   const positionsQuery = usePositionsQuery();
   const account = observed(accountQuery);
   const positions = observed(positionsQuery);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(detailed);
+  useEffect(() => {
+    if (detailed) setHistoryOpen(true);
+  }, [detailed]);
   return (
     <Page
       title="Portfolio"
@@ -69,6 +75,18 @@ export default function Portfolio() {
                 <p className={tone(position.unrealized_pl)}>
                   {currency(position.unrealized_pl, account?.currency)} unrealized
                 </p>
+                {detailed && (
+                  <p className="consumer-position-detail">
+                    Avg entry {currency(position.avg_entry_price, account?.currency)} · Last{" "}
+                    {currency(position.current_price, account?.currency)}
+                    {position.unrealized_plpc != null
+                      ? ` · ${percent(position.unrealized_plpc, 2)} unrealized`
+                      : ""}
+                    {position.qty_available != null
+                      ? ` · ${quantity(position.qty_available)} available`
+                      : ""}
+                  </p>
+                )}
               </div>
             </div>
           ))
@@ -79,6 +97,7 @@ export default function Portfolio() {
       <Panel title="Account history">
         <details
           className="consumer-details"
+          open={historyOpen}
           onToggle={(event) => setHistoryOpen(event.currentTarget.open)}
         >
           <summary>Show account value over time</summary>

@@ -7,6 +7,7 @@ import { useAccountQuery, useAutomationQuery, useReadinessQuery } from "../../ap
 import type { components } from "../../api/schema";
 import { percent, time } from "../../format";
 import { useServerDraft } from "../../forms/serverDraft";
+import { useDetailLevel } from "../../shell/detailLevel";
 import { accountEnvironment } from "../../shell/env";
 import { usePhone } from "../../shell/mobile";
 import {
@@ -112,6 +113,8 @@ function Review({
 }
 
 export function AutomationEditor() {
+  const [detailLevel] = useDetailLevel();
+  const detailed = detailLevel === "detailed";
   const client = useQueryClient();
   const phone = usePhone();
   const accountQuery = useAccountQuery();
@@ -195,6 +198,34 @@ export function AutomationEditor() {
           {automation.next_run && (
             <p className="consumer-note">Next scheduled run: {time(automation.next_run)}</p>
           )}
+          {detailed && (
+            <dl className="consumer-diagnostic-grid compact">
+              <div>
+                <dt>Configuration revision</dt>
+                <dd>{revision ?? "Unavailable"}</dd>
+              </div>
+              <div>
+                <dt>Engine</dt>
+                <dd>{automation.config.engine}</dd>
+              </div>
+              <div>
+                <dt>Active strategy IDs</dt>
+                <dd>{automation.config.strategies.join(", ") || "None reported"}</dd>
+              </div>
+              <div>
+                <dt>Automatic scheduling</dt>
+                <dd>{automation.config.automatic ? "Enabled" : "Disabled"}</dd>
+              </div>
+              <div>
+                <dt>Kill state</dt>
+                <dd>{automation.kill_state}</dd>
+              </div>
+              <div>
+                <dt>Last reported run</dt>
+                <dd>{automation.runs[0]?.time ? time(automation.runs[0].time) : "Unavailable"}</dd>
+              </div>
+            </dl>
+          )}
           {automation.halted && <LinkAction to="/risk">Review the emergency stop</LinkAction>}
           {phone && (
             <Callout compact>
@@ -249,7 +280,7 @@ export function AutomationEditor() {
                 <LinkAction to="/risk">Review protection</LinkAction>
               </p>
             )}
-          <details className="consumer-details">
+          <details className="consumer-details" open={detailed || undefined}>
             <summary>
               Allocation and loss limit
               {dirty &&

@@ -1,6 +1,7 @@
 import { Button, ButtonGroup, Switch } from "@blueprintjs/core";
 import { useNavigate } from "react-router";
 import { useAccountQuery } from "../../api/queries";
+import { DetailLevelControl } from "../../shell/detailLevel";
 import { accountEnvironment } from "../../shell/env";
 import { setExperience } from "../../shell/experience";
 import { setTimezone, useReducedMotion, useTimezone, ZONES, type Zone } from "../../shell/prefs";
@@ -79,6 +80,16 @@ export default function Settings() {
           checked={reduced}
           onChange={(event) => setReduced(event.currentTarget.checked)}
         />
+      </Panel>
+      <Panel title="Information level">
+        <p>
+          Choose how much context appears across Home, Portfolio, Autopilot, Activity and
+          Protection.
+        </p>
+        <DetailLevelControl />
+        <p className="consumer-note">
+          Detailed view adds model, risk and evidence fields while keeping the same safeguards.
+        </p>
       </Panel>
       <Panel title="More tools">
         <p>
