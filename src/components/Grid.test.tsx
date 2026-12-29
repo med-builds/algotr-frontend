@@ -1,8 +1,8 @@
 import { act, render, waitFor } from "@testing-library/react";
 import type { GridApi } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
-import { describe, expect, it } from "vitest";
-import { darkGrid } from "./Grid";
+import { describe, expect, it, vi } from "vitest";
+import { darkGrid, Grid } from "./Grid";
 
 type Row = { symbol: string; amount: number };
 
@@ -42,5 +42,27 @@ describe("shared grid modules", () => {
       expect(filtered).toContain('"B","12"');
       expect(filtered).not.toContain('"A","4"');
     });
+  });
+
+  it("omits autoSizeStrategy when columns use flex to avoid AG Grid warning #318", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { container } = render(
+        <Grid<Row>
+          rows={[{ symbol: "AAPL", amount: 10 }]}
+          columns={[
+            { field: "symbol", flex: 2 },
+            { field: "amount", flex: 1 },
+          ]}
+        />,
+      );
+      await waitFor(() => expect(container.querySelector(".ag-row")).not.toBeNull());
+      const messages = warn.mock.calls.map((call) => call.map(String).join(" "));
+      expect(messages.filter((m) => m.includes("318") || m.includes("autoSizeStrategy"))).toEqual(
+        [],
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

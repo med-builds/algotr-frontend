@@ -75,6 +75,7 @@ export const lightGrid = base.withPart(colorSchemeLight).withParams({
 });
 
 const RIGHT = "ag-right-aligned-cell";
+const FIT_GRID_WIDTH = { type: "fitGridWidth" as const };
 
 function tipped<T>(column: ColDef<T>): ColDef<T> {
   if (column.headerTooltip || !column.headerName) return column;
@@ -120,6 +121,7 @@ export function Grid<T>({
   const [density] = useDensity();
   const metrics = DENSITY_METRICS[density];
   const columnDefs = useMemo(() => aligned(columns), [columns]);
+  const hasFlex = useMemo(() => columnDefs.some((column) => column.flex != null), [columnDefs]);
   const defaults = useMemo<ColDef<T>>(
     () => ({ sortable: true, resizable: true, minWidth: 70, enableCellChangeFlash: true }),
     [],
@@ -152,7 +154,7 @@ export function Grid<T>({
       overlayNoRowsTemplate={empty ?? "No rows"}
       suppressCellFocus={!onRow}
       rowStyle={onRow ? { cursor: "pointer" } : undefined}
-      autoSizeStrategy={{ type: "fitGridWidth" }}
+      autoSizeStrategy={hasFlex ? undefined : FIT_GRID_WIDTH}
       tooltipShowDelay={250}
     />
   );
