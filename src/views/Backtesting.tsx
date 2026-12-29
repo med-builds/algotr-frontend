@@ -715,7 +715,7 @@ function Result({
             <Grid
               rows={run.folds}
               columns={foldCols}
-              rowId={(row) => row.start}
+              rowId={(row) => `${row.start}-${row.end}`}
               dark={dark}
               ariaLabel="Walk-forward folds"
             />

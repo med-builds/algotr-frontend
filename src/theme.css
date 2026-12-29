@@ -5959,9 +5959,29 @@ body.is-phone .shell-top .m3-bottom-nav-item {
 .overview-primary > * {
   min-width: 0;
 }
+.overview-primary > .strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: center;
+  align-items: start;
+  gap: 16px 20px;
+}
+@media (max-width: 1120px) {
+  .overview-primary > .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 899px) {
   .overview-primary {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .overview-primary > .strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 599px) {
+  .overview-primary > .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 599px) {

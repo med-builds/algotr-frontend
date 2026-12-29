@@ -684,7 +684,7 @@ function Scanner() {
   );
 }
 
-function NewsVetoStudyPanel() {
+export function NewsVetoStudyPanel() {
   const dark = useDark();
   const phone = usePhone();
   const client = useQueryClient();
@@ -697,18 +697,21 @@ function NewsVetoStudyPanel() {
   });
 
   const study = run.data ?? vetoes.data;
-  const horizonDays = useMemo(() => (study ? study.horizons.map((h) => h.days) : []), [study]);
+  const horizonSessions = useMemo(
+    () => (study ? study.horizons.map((h) => h.sessions) : []),
+    [study],
+  );
 
   const horizonCols = useMemo<ColDef<VetoHorizon>[]>(
     () => [
       {
-        field: "days",
+        field: "sessions",
         headerName: "Horizon",
         valueFormatter: (p) => `${p.value}d`,
         cellClass: numClass,
         width: 95,
       },
-      { field: "sessions", headerName: "Sessions", cellClass: numClass, type: "rightAligned" },
+      { field: "days", headerName: "Days", cellClass: numClass, type: "rightAligned" },
       { field: "events", headerName: "Events", cellClass: numClass, type: "rightAligned" },
       {
         field: "vetoed_return",
@@ -759,8 +762,9 @@ function NewsVetoStudyPanel() {
         type: "rightAligned",
         width: 100,
       },
-      ...horizonDays.map(
+      ...horizonSessions.map(
         (d): ColDef<VetoKind> => ({
+          colId: `excess-${d}`,
           headerName: `${d}d excess`,
           cellClass: numClass,
           type: "rightAligned",
@@ -771,7 +775,7 @@ function NewsVetoStudyPanel() {
         }),
       ),
     ],
-    [horizonDays],
+    [horizonSessions],
   );
 
   return (
@@ -821,7 +825,7 @@ function NewsVetoStudyPanel() {
             <Grid
               rows={study.horizons}
               columns={horizonCols}
-              rowId={(row) => String(row.days)}
+              rowId={(row) => String(row.sessions)}
               dark={dark}
               ariaLabel="News veto efficacy by horizon"
             />

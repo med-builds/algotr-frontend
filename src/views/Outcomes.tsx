@@ -20,6 +20,7 @@ const rate = (value: number | null | undefined) => (value == null ? "—" : perc
 
 type RegimeStateRow = components["schemas"]["RegimeState"];
 type RecentOutcomeRow = components["schemas"]["Outcomes"]["recent"][number];
+type RecentOutcomeDisplayRow = RecentOutcomeRow & { _rowKey: string };
 
 interface AccuracyMatrixRow {
   source: string;
@@ -211,7 +212,21 @@ export function Outcomes() {
     [agents],
   );
 
-  const recentCols = useMemo<ColDef<RecentOutcomeRow>[]>(
+  const recentRows = useMemo<RecentOutcomeDisplayRow[]>(() => {
+    if (!data) return [];
+    const seen = new Map<string, number>();
+    return data.recent.map((row) => {
+      const base = `${row.source}-${row.day}-${row.symbol}-${row.direction}-${row.detail}`;
+      const count = (seen.get(base) ?? 0) + 1;
+      seen.set(base, count);
+      return {
+        ...row,
+        _rowKey: count === 1 ? base : `${base}#${count}`,
+      };
+    });
+  }, [data]);
+
+  const recentCols = useMemo<ColDef<RecentOutcomeDisplayRow>[]>(
     () => [
       { field: "day", headerName: "Day", cellClass: numClass, width: 110 },
       { field: "source", headerName: "Source", width: 110 },
@@ -406,9 +421,9 @@ export function Outcomes() {
         badge={<StatusBadge kind="dataNature" value="historical" compact />}
       >
         <Grid
-          rows={data.recent}
+          rows={recentRows}
           columns={recentCols}
-          rowId={(row) => `${row.source}-${row.day}-${row.symbol}-${row.detail}`}
+          rowId={(row) => row._rowKey}
           dark={dark}
           ariaLabel="Recent prediction outcomes"
         />

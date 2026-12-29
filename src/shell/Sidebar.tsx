@@ -48,6 +48,12 @@ export function Sidebar(props: SidebarProps) {
   return useExperience() === "standard" ? <StandardSidebar /> : <AdvancedSidebar {...props} />;
 }
 
+const STANDARD_EXPLORE: { path: string; label: string; icon: IconName }[] = [
+  { path: "/markets", label: "Markets", icon: "timeline-line-chart" },
+  { path: "/strategies", label: "Strategies", icon: "layout-auto" },
+  { path: "/compliance", label: "Shariah", icon: "endorsed" },
+];
+
 function StandardSidebar() {
   const phone = usePhone();
   const { pathname } = useLocation();
@@ -60,7 +66,7 @@ function StandardSidebar() {
         <div className="drawer-brand">
           <Link to="/" className="drawer-identity" aria-label="Algotr home">
             <span className="drawer-mark">
-              <BrandMark size={24} />
+              <BrandMark size={20} />
             </span>
             <span className="drawer-wordmark">algotr</span>
           </Link>
@@ -80,20 +86,37 @@ function StandardSidebar() {
             aria-current={active ? "page" : undefined}
           >
             <span className={phone ? "m3-bottom-nav-pill" : "standard-nav-icon"}>
-              <Icon icon={item.icon} size={20} aria-hidden="true" />
+              <Icon icon={item.icon} size={18} aria-hidden="true" />
             </span>
             <span>{item.label}</span>
           </Link>
         );
       })}
       {!phone && (
-        <Link
-          className="standard-nav-link standard-nav-settings"
-          to="/settings"
-          aria-current={pathname === "/settings" ? "page" : undefined}
-        >
-          <Icon icon="cog" size={20} /> Settings
-        </Link>
+        <>
+          <hr className="standard-nav-divider" />
+          <span className="standard-nav-section-label">Explore</span>
+          {STANDARD_EXPLORE.map((item) => (
+            <Link
+              key={item.path}
+              to={item.path}
+              state={{ standardReturn: pathname }}
+              className="standard-nav-link standard-nav-link-secondary"
+            >
+              <span className="standard-nav-icon">
+                <Icon icon={item.icon} size={16} aria-hidden="true" />
+              </span>
+              <span>{item.label}</span>
+            </Link>
+          ))}
+          <Link
+            className={`standard-nav-link standard-nav-settings${pathname === "/settings" ? " is-active" : ""}`}
+            to="/settings"
+            aria-current={pathname === "/settings" ? "page" : undefined}
+          >
+            <Icon icon="cog" size={18} aria-hidden="true" /> Settings
+          </Link>
+        </>
       )}
     </nav>
   );

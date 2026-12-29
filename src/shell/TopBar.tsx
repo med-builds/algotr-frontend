@@ -5,10 +5,16 @@ import { useAccountQuery } from "../api/queries";
 import { Alerts } from "./Alerts";
 import { emit } from "./commands";
 import { PRIMARY_DENSITIES, useDensity } from "./density";
-import { DetailLevelControl } from "./detailLevel";
 import { EnvChip } from "./EnvChip";
+import { ExperienceSwitch } from "./ExperienceSwitch";
 import { accountEnvironment } from "./env";
+<<<<<<< HEAD
+import { setExperience, useExperience } from "./experience";
+||||||| parent of ed065e1 (Improve access to technical workspaces)
+import { setExperience, standardReturnPath, useExperience } from "./experience";
+=======
 import { isStandardPath, setExperience, standardReturnPath, useExperience } from "./experience";
+>>>>>>> ed065e1 (Improve access to technical workspaces)
 import { HealthStatus } from "./Footer";
 import { KillSwitch } from "./KillSwitch";
 import { usePhone } from "./mobile";
@@ -36,16 +42,37 @@ const ZONE_LABELS: Record<Zone, string> = {
 };
 
 export function TopBar(props: Props) {
-  return useExperience() === "standard" ? <StandardTopBar /> : <AdvancedTopBar {...props} />;
+  return useExperience() === "standard" ? (
+    <StandardTopBar theme={props.theme} toggleTheme={props.toggleTheme} />
+  ) : (
+    <AdvancedTopBar {...props} />
+  );
 }
-function StandardTopBar() {
+
+function StandardTopBar({
+  theme: propTheme,
+  toggleTheme,
+}: {
+  theme?: Theme;
+  toggleTheme?: () => void;
+}) {
   const account = useAccountQuery();
   const env = accountEnvironment(
     account.data,
     account.isError || Date.now() - account.dataUpdatedAt > 120_000,
   );
+  const [ctxTheme, setTheme] = useThemeControl();
+  const theme = propTheme ?? ctxTheme;
   const navigate = useNavigate();
+<<<<<<< HEAD
+  const onToggleTheme = () => {
+    if (toggleTheme) toggleTheme();
+    else setTheme(theme === "dark" ? "light" : "dark");
+  };
+||||||| parent of ed065e1 (Improve access to technical workspaces)
+=======
   const { pathname, search, hash } = useLocation();
+>>>>>>> ed065e1 (Improve access to technical workspaces)
   return (
     <header className="shell-top standard-top">
       <span
@@ -59,6 +86,19 @@ function StandardTopBar() {
             : "Account unverified"}
       </span>
       <div className="top-spacer" />
+<<<<<<< HEAD
+      <ExperienceSwitch compact />
+      <Button
+        minimal
+        className="standard-theme-btn"
+        icon={theme === "dark" ? "lightbulb" : "moon"}
+        aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+        title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+        onClick={onToggleTheme}
+      />
+||||||| parent of ed065e1 (Improve access to technical workspaces)
+      <DetailLevelControl compact />
+=======
       <StandardWorkspacePicker returnPath={`${pathname}${search}${hash}`} />
       <Button
         minimal
@@ -70,12 +110,17 @@ function StandardTopBar() {
         <span className="standard-search-label">Search</span>
       </Button>
       <DetailLevelControl compact />
+>>>>>>> ed065e1 (Improve access to technical workspaces)
       <Alerts plain />
       <Button minimal icon="cog" aria-label="Settings" onClick={() => navigate("/settings")} />
       <KillSwitch plain />
     </header>
   );
 }
+<<<<<<< HEAD
+
+||||||| parent of ed065e1 (Improve access to technical workspaces)
+=======
 
 function StandardWorkspacePicker({ returnPath }: { returnPath: string }) {
   const navigate = useNavigate();
@@ -135,9 +180,9 @@ function StandardWorkspacePicker({ returnPath }: { returnPath: string }) {
     </PopoverNext>
   );
 }
+>>>>>>> ed065e1 (Improve access to technical workspaces)
 function AdvancedTopBar({ theme: propTheme, onOpenCopilot }: Props) {
-  const { pathname, state } = useLocation();
-  const returnPath = standardReturnPath(state);
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const phone = usePhone();
   const [ctxTheme, setTheme] = useThemeControl();
@@ -162,17 +207,7 @@ function AdvancedTopBar({ theme: propTheme, onOpenCopilot }: Props) {
       </span>
       <span className="top-workspace-title">{contextLabel}</span>
       <div className="top-spacer" />
-      <Button
-        outlined
-        icon="home"
-        aria-label="Switch to standard experience"
-        onClick={() => {
-          setExperience("standard");
-          navigate(returnPath ?? "/");
-        }}
-      >
-        {returnPath ? "Back to Standard" : "Standard"}
-      </Button>
+      <ExperienceSwitch compact />
       <HealthStatus />
       <Alerts />
       {!phone ? (

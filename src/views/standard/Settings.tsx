@@ -1,7 +1,7 @@
 import { Button, ButtonGroup, Switch } from "@blueprintjs/core";
 import { useNavigate } from "react-router";
 import { useAccountQuery } from "../../api/queries";
-import { DetailLevelControl } from "../../shell/detailLevel";
+import { ExperienceSwitch } from "../../shell/ExperienceSwitch";
 import { accountEnvironment } from "../../shell/env";
 import { setExperience } from "../../shell/experience";
 import { setTimezone, useReducedMotion, useTimezone, ZONES, type Zone } from "../../shell/prefs";
@@ -81,28 +81,19 @@ export default function Settings() {
           onChange={(event) => setReduced(event.currentTarget.checked)}
         />
       </Panel>
-      <Panel title="Information level">
+      <Panel title="Workspace mode">
         <p>
-          Choose how much context appears across Home, Portfolio, Autopilot, Activity and
-          Protection.
+          Switch between <strong>Standard</strong> (plain-language overview for everyday investing)
+          and <strong>Technical</strong> (full trading terminal with live markets, charts,
+          strategies, signals, backtests, and audit tools). Both use the exact same safeguards.
         </p>
-        <DetailLevelControl />
-        <p className="consumer-note">
-          Technical view adds strategy identifiers, model and risk evidence, execution records, and
-          position-level metrics. Both views use the same safeguards.
-        </p>
-      </Panel>
-      <Panel title="More tools">
-        <p>
-          Use research, strategies, backtests, AI models, detailed risk tools and trading controls
-          when you need them. You can switch back to the standard experience at any time.
-        </p>
+        <ExperienceSwitch />
         <div className="consumer-actions">
-          <Button outlined icon="dashboard" onClick={() => advanced("/research")}>
-            Switch to Advanced
+          <Button outlined icon="lab-test" onClick={() => advanced("/research")}>
+            Open Research &amp; Strategies
           </Button>
-          <Button outlined onClick={() => advanced("/settings?tab=alerts")}>
-            Advanced alert settings
+          <Button outlined icon="notifications" onClick={() => advanced("/settings?tab=alerts")}>
+            Alert delivery settings
           </Button>
         </div>
       </Panel>

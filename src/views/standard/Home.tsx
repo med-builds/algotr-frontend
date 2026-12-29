@@ -4,66 +4,59 @@ import {
   useAccountQuery,
   useAutomationQuery,
   useDecisionsQuery,
+  usePositionsQuery,
   useReadinessQuery,
 } from "../../api/queries";
-import { ActionInbox } from "../../components/desk/ActionInbox";
-import { Readiness } from "../../components/desk/Readiness";
-import { signedPercent, tone } from "../../format";
-import { useDetailLevel } from "../../shell/detailLevel";
+import { quantity, signedPercent, time, tone } from "../../format";
 import { readPref } from "../../shell/prefs";
-import { automationSummary, currency, nextHomeAction, observed } from "./model";
-import { DecisionRow, LinkAction, Page, Panel, Unavailable, Updated } from "./shared";
-
-const STRATEGY_WORKFLOW = [
-  {
-    title: "Explore research",
-    description: "Review strategy ideas, market data and available screening evidence.",
-    to: "/research",
-    action: "Open research",
-  },
-  {
-    title: "Test assumptions",
-    description: "Run a historical backtest and inspect its validation checks.",
-    to: "/backtesting",
-    action: "Open backtests",
-  },
-  {
-    title: "Review strategy evidence",
-    description: "Check lifecycle status, forward evidence and promotion requirements.",
-    to: "/strategies",
-    action: "Review strategies",
-  },
-  {
-    title: "Monitor model health and drift",
-    description: "Review shadow evaluation, retraining and any active model holds.",
-    to: "/signals",
-    action: "Open model monitoring",
-  },
-];
+import {
+  automationSummary,
+  currency,
+  nextHomeAction,
+  observed,
+  protectionIssues,
+  protectionSummary,
+} from "./model";
+import { DecisionRow, LinkAction, Page, Panel, Pill, Unavailable, Updated } from "./shared";
 
 export default function Home() {
-  const [detailLevel] = useDetailLevel();
-  const detailed = detailLevel === "detailed";
   const accountQuery = useAccountQuery();
+  const positionsQuery = usePositionsQuery();
   const automationQuery = useAutomationQuery();
   const readinessQuery = useReadinessQuery();
   const decisionsQuery = useDecisionsQuery(20);
   const account = observed(accountQuery);
+  const positions = observed(positionsQuery);
   const automation = observed(automationQuery);
   const readiness = observed(readinessQuery);
   const decisions = observed(decisionsQuery);
+  const protection = protectionSummary(readiness);
+  const issues = readiness ? protectionIssues(readiness) : [];
+  const reportedIssues = issues.filter((check) => check.reported).length;
+  const unreportedIssues = issues.length - reportedIssues;
   const next =
     !accountQuery.isPending && !automationQuery.isPending
       ? nextHomeAction(account, automation, readiness, readPref("setup-reviewed", false))
       : undefined;
 
+  const sortedPositions = positions
+    ? [...positions].sort((a, b) => Math.abs(b.market_value) - Math.abs(a.market_value))
+    : undefined;
+  const topHoldings = sortedPositions?.slice(0, 5);
+  const investedValue = sortedPositions?.reduce((sum, item) => sum + item.market_value, 0);
+
+  const protectionNote = !readiness
+    ? protection.description
+    : reportedIssues > 0 && unreportedIssues > 0
+      ? `${reportedIssues} reported issue${reportedIssues === 1 ? "" : "s"} · ${unreportedIssues} unverified`
+      : reportedIssues > 0
+        ? `${reportedIssues} check${reportedIssues === 1 ? "" : "s"} need attention.`
+        : unreportedIssues > 0
+          ? `${unreportedIssues} check${unreportedIssues === 1 ? "" : "s"} not included in latest report.`
+          : protection.description;
+
   return (
-    <Page title="Home">
-      <ActionInbox
-        dayPl={account?.day_pl}
-        lastEquity={account?.last_equity ?? account?.equity}
-        audience="standard"
-      />
+    <Page title="Overview">
       {next && (
         <section
           className={`consumer-setup-banner next-action ${next.kind}`}
@@ -77,33 +70,51 @@ export default function Home() {
                   ? "tick-circle"
                   : "automatic-updates"
             }
-            size={24}
+            size={18}
             aria-hidden="true"
           />
-          <div>
-            <h2>{next.title}</h2>
-            <p>{next.description}</p>
+          <div className="consumer-banner-copy">
+            <strong>{next.title}</strong>
+            <span>{next.description}</span>
           </div>
           <Link className="consumer-primary" to={next.to}>
             {next.label}
           </Link>
         </section>
       )}
+
       <Panel
-        title="Portfolio value"
-        action={<LinkAction to="/positions">View portfolio</LinkAction>}
+        title="Portfolio"
+        action={<LinkAction to="/positions">Full portfolio</LinkAction>}
         className="consumer-hero"
       >
         {account ? (
           <>
-            <div className="consumer-balance">{currency(account.equity, account.currency)}</div>
-            <p className={tone(account.day_pl)}>
-              {currency(account.day_pl, account.currency)} ({signedPercent(account.day_pl_pct)})
-              today
-            </p>
-            <div className="consumer-metric-inline">
-              <span>Available cash</span>
-              <strong>{currency(account.cash, account.currency)}</strong>
+            <div className="consumer-hero-head">
+              <div className="consumer-balance">{currency(account.equity, account.currency)}</div>
+              <Pill
+                tone={account.day_pl > 0 ? "success" : account.day_pl < 0 ? "danger" : "neutral"}
+              >
+                {account.day_pl > 0 ? "+" : ""}
+                {currency(account.day_pl, account.currency)} (
+                {signedPercent(account.day_pl_pct / 100)}) today
+              </Pill>
+            </div>
+            <div className="consumer-kpi-row">
+              <div className="consumer-kpi">
+                <span>Available cash</span>
+                <strong>{currency(account.cash, account.currency)}</strong>
+              </div>
+              <div className="consumer-kpi">
+                <span>Invested</span>
+                <strong>
+                  {investedValue != null ? currency(investedValue, account.currency) : "—"}
+                </strong>
+              </div>
+              <div className="consumer-kpi">
+                <span>Holdings</span>
+                <strong>{sortedPositions ? sortedPositions.length : "—"}</strong>
+              </div>
             </div>
             <Updated at={accountQuery.dataUpdatedAt} />
           </>
@@ -111,113 +122,83 @@ export default function Home() {
           <Unavailable name="account balance" query={accountQuery} />
         )}
       </Panel>
+
       <div className="consumer-grid status-grid">
         <Panel title="Autopilot" action={<LinkAction to="/automation">Manage</LinkAction>}>
           <div className="consumer-status-line">
-            <Icon icon="automatic-updates" size={22} aria-hidden="true" />
+            <Icon icon="automatic-updates" size={18} aria-hidden="true" />
             <strong>{automationSummary(automation, account)}</strong>
           </div>
           {automation ? (
-            <p>
+            <p className="consumer-meta">
               {automation.halted
-                ? "A safety stop is active."
+                ? "Safety stop active — no orders will run."
                 : automation.config.mode === "dry-run"
-                  ? "No broker orders are sent by preview mode."
+                  ? "Preview only — evaluates signals without sending broker orders."
                   : automation.config.mode === "off"
-                    ? "No new scheduled automation runs."
-                    : "Individual order approval is required."}
+                    ? "Manual mode — no scheduled automation runs."
+                    : automation.next_run
+                      ? `Next run ${time(automation.next_run)} · ${automation.config.strategies.length || 0} active ${automation.config.strategies.length === 1 ? "strategy" : "strategies"}.`
+                      : "Individual order approval is enforced."}
             </p>
           ) : (
             <Unavailable name="automation status" query={automationQuery} />
           )}
         </Panel>
-        <Readiness detailed={detailed} />
-      </div>
-      <Panel title="Strategy workflow">
-        <p>
-          Follow the evidence from research through paper monitoring. Research and backtests do not
-          submit orders; promotion and order execution keep their separate evidence and safety
-          gates.
-        </p>
-        <ol className="consumer-workflow">
-          {STRATEGY_WORKFLOW.map((step) => (
-            <li className="consumer-workflow-step" key={step.to}>
-              <div>
-                <h3>{step.title}</h3>
-                <p>{step.description}</p>
-              </div>
-              <LinkAction to={step.to}>{step.action}</LinkAction>
-            </li>
-          ))}
-          <li className="consumer-workflow-step">
-            <div>
-              <h3>Review paper automation</h3>
-              <p>Set the mode and review account, risk and order-level requirements.</p>
-            </div>
-            <LinkAction to="/automation">Open automation</LinkAction>
-          </li>
-        </ol>
-      </Panel>
-      {detailed && (
-        <Panel title="Quantitative and system detail">
-          <dl className="consumer-diagnostic-grid">
-            <div>
-              <dt>Automation mode</dt>
-              <dd>{automation?.config.mode ?? "Unavailable"}</dd>
-            </div>
-            <div>
-              <dt>Execution state</dt>
-              <dd>{automation?.kill_state ?? "Unavailable"}</dd>
-            </div>
-            <div>
-              <dt>Strategy engine</dt>
-              <dd>{automation?.config.engine ?? "Unavailable"}</dd>
-            </div>
-            <div>
-              <dt>Configured strategies</dt>
-              <dd>{automation?.config.strategies.join(", ") || "None reported"}</dd>
-            </div>
-            <div>
-              <dt>Readiness result</dt>
-              <dd>{readiness?.state ?? "Unavailable"}</dd>
-            </div>
-            <div>
-              <dt>Readiness checked</dt>
-              <dd>
-                {readiness?.checked_at
-                  ? new Date(readiness.checked_at).toLocaleString()
-                  : "Unavailable"}
-              </dd>
-            </div>
-            <div>
-              <dt>Configuration revision</dt>
-              <dd>{automation?.config_revision ?? "Unavailable"}</dd>
-            </div>
-            <div>
-              <dt>Individual order gate</dt>
-              <dd>
-                {readiness?.authorization_verified === false
-                  ? "Per-order approval remains unverified"
-                  : "Unavailable"}
-              </dd>
-            </div>
-          </dl>
+        <Panel title="Protection" action={<LinkAction to="/risk">Review checks</LinkAction>}>
+          <div className="consumer-status-line">
+            <Pill tone={protection.tone}>{protection.title}</Pill>
+          </div>
+          <p className="consumer-meta">{protectionNote}</p>
         </Panel>
-      )}
-      <Panel
-        title="Recent decisions"
-        action={<LinkAction to="/command-center">View activity</LinkAction>}
-      >
-        {!decisions ? (
-          <Unavailable name="decision history" query={decisionsQuery} />
-        ) : decisions.length ? (
-          decisions
-            .slice(0, 3)
-            .map((decision) => <DecisionRow key={decision.id} decision={decision} compact />)
-        ) : (
-          <p className="consumer-empty">No recorded decisions yet.</p>
-        )}
-      </Panel>
+      </div>
+
+      <div className="consumer-grid">
+        <Panel title="Top holdings" action={<LinkAction to="/markets">Browse markets</LinkAction>}>
+          {!topHoldings ? (
+            <Unavailable name="holdings" query={positionsQuery} />
+          ) : topHoldings.length ? (
+            topHoldings.map((position) => (
+              <div className="consumer-item consumer-item-top" key={position.symbol}>
+                <div>
+                  <strong>{position.symbol}</strong>
+                  <p>
+                    {quantity(position.qty)}{" "}
+                    {position.asset_class?.includes("crypto") ? "units" : "shares"}
+                  </p>
+                </div>
+                <div className="consumer-right">
+                  <strong>{currency(position.market_value, account?.currency)}</strong>
+                  <p className={tone(position.unrealized_pl)}>
+                    {position.unrealized_pl > 0 ? "+" : ""}
+                    {currency(position.unrealized_pl, account?.currency)}
+                    {position.unrealized_plpc != null
+                      ? ` (${signedPercent(position.unrealized_plpc)})`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+            ))
+          ) : (
+            <p className="consumer-empty">No open holdings reported yet.</p>
+          )}
+        </Panel>
+
+        <Panel
+          title="Recent decisions"
+          action={<LinkAction to="/command-center">View activity</LinkAction>}
+        >
+          {!decisions ? (
+            <Unavailable name="decision history" query={decisionsQuery} />
+          ) : decisions.length ? (
+            decisions
+              .slice(0, 4)
+              .map((decision) => <DecisionRow key={decision.id} decision={decision} compact />)
+          ) : (
+            <p className="consumer-empty">No recorded decisions yet.</p>
+          )}
+        </Panel>
+      </div>
     </Page>
   );
 }

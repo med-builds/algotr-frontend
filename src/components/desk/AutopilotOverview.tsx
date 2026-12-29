@@ -1,8 +1,6 @@
-import { Button } from "@blueprintjs/core";
 import { Link } from "react-router";
 import { useAutomationQuery } from "../../api/queries";
 import { day, time } from "../../format";
-import { emit } from "../../shell/commands";
 import { usePhone } from "../../shell/mobile";
 import { Figure } from "../Figure";
 import { SectionCard } from "../SectionCard";
@@ -47,18 +45,11 @@ export function AutopilotOverview() {
         />
       }
       actions={
-        <div className="inline-actions">
-          {!phone ? (
-            <Link to="/automation">Manage automation</Link>
-          ) : (
-            <Link to="/system">System health</Link>
-          )}
-          {!halted ? (
-            <Button small outlined intent="danger" icon="stop" onClick={() => emit("halt")}>
-              Emergency stop
-            </Button>
-          ) : null}
-        </div>
+        !phone ? (
+          <Link to="/automation">Manage automation</Link>
+        ) : (
+          <Link to="/system">System health</Link>
+        )
       }
     >
       {data?.halted ? <p className="m-0 loss">{data.halted}</p> : null}
@@ -73,7 +64,7 @@ export function AutopilotOverview() {
                 : !automatic || mode === "off" || halted
                   ? "Not scheduled"
                   : data.next_run
-                    ? `${day(data.next_run)} · ${time(data.next_run)}`
+                    ? time(data.next_run)
                     : "Not reported"
           }
         />
