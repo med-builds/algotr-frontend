@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useAccountQuery, usePositionsQuery } from "../../api/queries";
-import { day, quantity, time, tone } from "../../format";
+import { day, percent, quantity, time, tone } from "../../format";
+import { useDetailLevel } from "../../shell/detailLevel";
 import { currency, observed } from "./model";
 import { LinkAction, Page, Panel, Unavailable, Updated } from "./shared";
 
@@ -16,11 +17,16 @@ const periods = [
 ] as const;
 
 export default function Portfolio() {
+  const [detailLevel] = useDetailLevel();
+  const detailed = detailLevel === "detailed";
   const accountQuery = useAccountQuery();
   const positionsQuery = usePositionsQuery();
   const account = observed(accountQuery);
   const positions = observed(positionsQuery);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(detailed);
+  useEffect(() => {
+    if (detailed) setHistoryOpen(true);
+  }, [detailed]);
   return (
     <Page
       title="Portfolio"
@@ -52,6 +58,27 @@ export default function Portfolio() {
         title="Your holdings"
         action={<LinkAction to="/command-center?view=orders">Review orders</LinkAction>}
       >
+        <div className="consumer-grid portfolio-summary">
+          <div className="consumer-metric">
+            <span>Reported invested value</span>
+            <strong>
+              {positions
+                ? currency(
+                    positions.reduce((total, item) => total + item.market_value, 0),
+                    account?.currency,
+                  )
+                : "Unavailable"}
+            </strong>
+            <small>Sum of broker-reported position values</small>
+          </div>
+          <div className="consumer-metric">
+            <span>Reported holdings</span>
+            <strong>
+              {positions ? new Intl.NumberFormat().format(positions.length) : "Unavailable"}
+            </strong>
+            <small>Positions returned by the broker</small>
+          </div>
+        </div>
         {!positions ? (
           <Unavailable name="holdings" query={positionsQuery} />
         ) : positions.length ? (
@@ -69,6 +96,18 @@ export default function Portfolio() {
                 <p className={tone(position.unrealized_pl)}>
                   {currency(position.unrealized_pl, account?.currency)} unrealized
                 </p>
+                {detailed && (
+                  <p className="consumer-position-detail">
+                    Avg entry {currency(position.avg_entry_price, account?.currency)} · Last{" "}
+                    {currency(position.current_price, account?.currency)}
+                    {position.unrealized_plpc != null
+                      ? ` · ${percent(position.unrealized_plpc, 2)} unrealized`
+                      : ""}
+                    {position.qty_available != null
+                      ? ` · ${quantity(position.qty_available)} available`
+                      : ""}
+                  </p>
+                )}
               </div>
             </div>
           ))
@@ -79,6 +118,7 @@ export default function Portfolio() {
       <Panel title="Account history">
         <details
           className="consumer-details"
+          open={historyOpen}
           onToggle={(event) => setHistoryOpen(event.currentTarget.open)}
         >
           <summary>Show account value over time</summary>

@@ -5,6 +5,7 @@ import {
   useReadinessQuery,
 } from "../../api/queries";
 import { time } from "../../format";
+import { useDetailLevel } from "../../shell/detailLevel";
 import { RiskEditor } from "./editors";
 import {
   checkLabels,
@@ -23,6 +24,8 @@ const stateTone = {
 } as const;
 
 export function SafetyChecks({ compact = false }: { compact?: boolean }) {
+  const [level] = useDetailLevel();
+  const detailed = level === "detailed";
   const query = useReadinessQuery();
   const readiness = observed(query);
   const summary = protectionSummary(readiness);
@@ -61,7 +64,7 @@ export function SafetyChecks({ compact = false }: { compact?: boolean }) {
                         </Pill>
                       </div>
                       <p>{group.help}</p>
-                      <details className="consumer-details">
+                      <details className="consumer-details" open={detailed || undefined}>
                         <summary>
                           See {group.issues.length === 1 ? "the reason" : "reasons"}
                         </summary>
@@ -85,7 +88,7 @@ export function SafetyChecks({ compact = false }: { compact?: boolean }) {
                   ))}
                 </div>
               )}
-              <details className="consumer-details">
+              <details className="consumer-details" open={detailed || undefined}>
                 <summary>All reported checks</summary>
                 {readiness.checks.length ? (
                   readiness.checks.map((check) => (
@@ -179,6 +182,8 @@ function AccountRecords() {
 }
 
 export default function Protection() {
+  const [level] = useDetailLevel();
+  const detailed = level === "detailed";
   const [recordsOpen, setRecordsOpen] = useState(false);
   return (
     <Page
@@ -192,6 +197,12 @@ export default function Protection() {
           Review screening results for your holdings and comparisons between broker and internal
           account records.
         </p>
+        {detailed && (
+          <p className="consumer-note">
+            Each screen below is based on the latest returned records and may be unavailable
+            independently.
+          </p>
+        )}
         <details
           className="consumer-details"
           onToggle={(event) => setRecordsOpen(event.currentTarget.open)}

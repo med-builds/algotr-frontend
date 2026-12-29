@@ -715,3 +715,72 @@
 .consumer-issue-record:first-of-type {
   margin-top: 6px;
 }
+
+.detail-level-control .bp6-button {
+  min-height: 36px;
+  padding-inline: 10px;
+}
+.detail-level-control .detail-level-short {
+  display: none;
+}
+.consumer-diagnostic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.consumer-diagnostic-grid > div {
+  padding: 11px 13px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container-low);
+  min-width: 0;
+}
+.consumer-diagnostic-grid dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.consumer-diagnostic-grid dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+}
+.consumer-diagnostic-grid.compact {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.consumer-position-detail {
+  font-size: 12px;
+}
+@media (max-width: 599px) {
+  .detail-level-control.compact .detail-level-long,
+  .detail-level-control.compact .detail-level-short {
+    display: none;
+  }
+  .detail-level-control.compact .bp6-button {
+    min-width: 42px;
+    padding-inline: 6px;
+  }
+  .consumer-diagnostic-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .consumer-diagnostic-grid > div {
+    padding: 9px;
+  }
+}
+.consumer-metric small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.consumer-grid.portfolio-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+@media (max-width: 599px) {
+  .detail-level-control.compact .detail-level-long {
+    display: none;
+  }
+  .detail-level-control.compact .detail-level-short {
+    display: inline;
+  }
+}

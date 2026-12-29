@@ -1,6 +1,6 @@
 # Standard and Advanced experiences
 
-Standard is the default for a fresh browser. The existing terminal remains available through Settings → Switch to Advanced. The Standard button in Advanced returns to Home, or to the originating Standard view when an Advanced detail was opened from it. Opening a detail does not change the stored preference. Preferences are stored on the current device; they do not change backend automation configuration. Existing advanced-only deep links still work.
+Standard is the default for a fresh browser. The existing terminal remains available through Settings → Switch to Advanced. The Standard button in Advanced returns to Home, or to the originating Standard view when an Advanced detail was opened from it. Opening a detail does not change the stored preference. Preferences are stored on the current device; they do not change backend automation configuration. A separate Overview/Technical preference controls how much operational and quantitative evidence appears in Standard. Overview keeps familiar labels and puts the main account picture, status and actions first. Technical view surfaces actual engine and strategy identifiers, configuration revision, readiness time and state, per-position prices and quantities, complete checks, and execution evidence. The preference is available in the Standard top bar and Settings, and applies consistently across views. It does not change model behavior, trading configuration, or safety gates. Existing advanced-only deep links still work.
 
 ## Backend contracts
 

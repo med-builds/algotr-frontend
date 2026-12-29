@@ -11,6 +11,7 @@ import {
 } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { quantity, time } from "../../format";
+import { useDetailLevel } from "../../shell/detailLevel";
 import { currency, observed } from "./model";
 import { DecisionRow, EvidenceNote, LinkAction, Page, Panel, Pill, Unavailable } from "./shared";
 
@@ -74,7 +75,9 @@ function Trace({ id }: { id: string }) {
 }
 
 function DecisionDetails({ decision }: { decision: Schema["TradeDecision"] }) {
-  const [open, setOpen] = useState(false);
+  const [level] = useDetailLevel();
+  const detailed = level === "detailed";
+  const [open, setOpen] = useState(detailed);
   return (
     <details className="consumer-details" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>Why this decision? View linked execution</summary>
@@ -98,7 +101,7 @@ function DecisionDetails({ decision }: { decision: Schema["TradeDecision"] }) {
         <strong>Strategy:</strong> {decision.strategy}
       </p>
       {open && <Trace id={decision.id} />}
-      <details className="consumer-details">
+      <details className="consumer-details" open={detailed || undefined}>
         <summary>Technical evidence</summary>
         <pre>
           {JSON.stringify(
@@ -326,6 +329,7 @@ const views = [
 
 export default function Activity() {
   const [params, setParams] = useSearchParams();
+  const [level] = useDetailLevel();
   const view = views.find((item) => item.id === params.get("view"))?.id ?? "decisions";
   return (
     <Page title="Activity">
@@ -348,6 +352,12 @@ export default function Activity() {
           </button>
         ))}
       </nav>
+      {level === "detailed" && (
+        <p className="consumer-note">
+          Detailed view shows recorded checks, execution links and timestamps. Broker orders remain
+          separate from strategy decisions.
+        </p>
+      )}
       {view === "decisions" ? <Decisions /> : view === "orders" ? <Orders /> : <AlertList />}
     </Page>
   );

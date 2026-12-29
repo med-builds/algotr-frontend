@@ -5,6 +5,7 @@ import { useAccountQuery } from "../api/queries";
 import { Alerts } from "./Alerts";
 import { emit } from "./commands";
 import { PRIMARY_DENSITIES, useDensity } from "./density";
+import { DetailLevelControl } from "./detailLevel";
 import { EnvChip } from "./EnvChip";
 import { accountEnvironment } from "./env";
 import { setExperience, standardReturnPath, useExperience } from "./experience";
@@ -57,6 +58,7 @@ function StandardTopBar() {
             : "Account unverified"}
       </span>
       <div className="top-spacer" />
+      <DetailLevelControl compact />
       <Alerts plain />
       <Button minimal icon="cog" aria-label="Settings" onClick={() => navigate("/settings")} />
       <KillSwitch plain />
