@@ -108,7 +108,7 @@ export default function Home() {
         </Panel>
       </div>
       {detailed && (
-        <Panel title="System snapshot">
+        <Panel title="Quantitative and system detail">
           <dl className="consumer-diagnostic-grid">
             <div>
               <dt>Automation mode</dt>
@@ -143,10 +143,10 @@ export default function Home() {
               <dd>{automation?.config_revision ?? "Unavailable"}</dd>
             </div>
             <div>
-              <dt>Order authorization</dt>
+              <dt>Individual order gate</dt>
               <dd>
                 {readiness?.authorization_verified === false
-                  ? "Individual orders still need approval"
+                  ? "Per-order approval remains unverified"
                   : "Unavailable"}
               </dd>
             </div>

@@ -753,11 +753,9 @@
   font-size: 12px;
 }
 @media (max-width: 599px) {
-  .detail-level-control.compact .detail-level-long {
-    display: none;
-  }
+  .detail-level-control.compact .detail-level-long,
   .detail-level-control.compact .detail-level-short {
-    display: inline;
+    display: none;
   }
   .detail-level-control.compact .bp6-button {
     min-width: 42px;
@@ -769,5 +767,20 @@
   }
   .consumer-diagnostic-grid > div {
     padding: 9px;
+  }
+}
+.consumer-metric small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.consumer-grid.portfolio-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+@media (max-width: 599px) {
+  .detail-level-control.compact .detail-level-long {
+    display: none;
+  }
+  .detail-level-control.compact .detail-level-short {
+    display: inline;
   }
 }

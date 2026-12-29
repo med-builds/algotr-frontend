@@ -58,6 +58,27 @@ export default function Portfolio() {
         title="Your holdings"
         action={<LinkAction to="/command-center?view=orders">Review orders</LinkAction>}
       >
+        <div className="consumer-grid portfolio-summary">
+          <div className="consumer-metric">
+            <span>Reported invested value</span>
+            <strong>
+              {positions
+                ? currency(
+                    positions.reduce((total, item) => total + item.market_value, 0),
+                    account?.currency,
+                  )
+                : "Unavailable"}
+            </strong>
+            <small>Sum of broker-reported position values</small>
+          </div>
+          <div className="consumer-metric">
+            <span>Reported holdings</span>
+            <strong>
+              {positions ? new Intl.NumberFormat().format(positions.length) : "Unavailable"}
+            </strong>
+            <small>Positions returned by the broker</small>
+          </div>
+        </div>
         {!positions ? (
           <Unavailable name="holdings" query={positionsQuery} />
         ) : positions.length ? (

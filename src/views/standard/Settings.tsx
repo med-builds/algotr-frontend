@@ -88,7 +88,8 @@ export default function Settings() {
         </p>
         <DetailLevelControl />
         <p className="consumer-note">
-          Detailed view adds model, risk and evidence fields while keeping the same safeguards.
+          Technical view adds strategy identifiers, model and risk evidence, execution records, and
+          position-level metrics. Both views use the same safeguards.
         </p>
       </Panel>
       <Panel title="More tools">

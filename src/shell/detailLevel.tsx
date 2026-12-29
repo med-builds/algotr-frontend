@@ -53,20 +53,25 @@ export function DetailLevelControl({ compact = false }: { compact?: boolean }) {
         small
         active={level === "guided"}
         aria-pressed={level === "guided"}
-        aria-label="Guided view"
+        aria-label="Overview view"
+        icon="dashboard"
+        title="Overview view"
         onClick={() => setLevel("guided")}
       >
-        <span className="detail-level-long">Guided</span>
-        <span className="detail-level-short">Guide</span>
+        <span className="detail-level-long">Overview</span>
+        <span className="detail-level-short">Overview</span>
       </Button>
       <Button
         small
         active={level === "detailed"}
         aria-pressed={level === "detailed"}
-        aria-label="Detailed view"
+        aria-label="Technical view"
+        icon="timeline-line-chart"
+        title="Technical view"
         onClick={() => setLevel("detailed")}
       >
-        Detailed
+        <span className="detail-level-long">Technical</span>
+        <span className="detail-level-short">Tech</span>
       </Button>
     </ButtonGroup>
   );
