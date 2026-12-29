@@ -4673,7 +4673,18 @@ body.env-live-page {
 }
 
 .watchlist-sym {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-weight: 600;
+}
+
+.watchlist-held-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--md-sys-color-primary);
+  flex: 0 0 auto;
 }
 
 .watchlist-price {

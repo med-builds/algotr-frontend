@@ -29,8 +29,10 @@ export default function Setup() {
             aria-current={index === step ? "step" : undefined}
             className={index === step ? "active" : index < step ? "complete" : ""}
           >
-            <span>{index + 1}</span>
-            {label}
+            <button type="button" className="consumer-step-btn" onClick={() => setStep(index)}>
+              <span>{index + 1}</span>
+              {label}
+            </button>
           </li>
         ))}
       </ol>

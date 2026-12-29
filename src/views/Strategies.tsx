@@ -4,7 +4,6 @@ import {
   Dialog,
   DialogBody,
   DialogFooter,
-  HTMLSelect,
   Icon,
   InputGroup,
   Switch,
@@ -216,22 +215,45 @@ export function Strategies() {
             value={search}
             onValueChange={setSearch}
           />
-          <HTMLSelect
-            aria-label="Filter strategy status"
-            value={filter}
-            onChange={(e) => setFilter(e.currentTarget.value)}
-            options={[
-              { value: "all", label: "All strategies" },
-              { value: "selected", label: "Selected" },
-              { value: "review", label: "In research / needs review" },
-              { value: "paused", label: "Paused" },
-            ]}
-          />
-          {data ? (
-            <span className="muted caption" role="status">
-              {visible.length} of {rows.length} strategies
-            </span>
-          ) : null}
+          <fieldset className="consumer-filter-row" aria-label="Filter strategy status">
+            {(
+              [
+                { id: "all", label: "All", count: rows.length },
+                {
+                  id: "selected",
+                  label: "Selected",
+                  count: rows.filter((r) =>
+                    ["Paper", "Dry run", "Selected", "Mode unverified"].includes(r.status),
+                  ).length,
+                },
+                {
+                  id: "review",
+                  label: "Needs review",
+                  count: rows.filter(
+                    (r) =>
+                      r.status === "Failed checks" ||
+                      r.status === "No data" ||
+                      r.status.startsWith("Passing"),
+                  ).length,
+                },
+                {
+                  id: "paused",
+                  label: "Paused",
+                  count: rows.filter((r) => r.status === "Paused").length,
+                },
+              ] as const
+            ).map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className={filter === option.id ? "consumer-chip active" : "consumer-chip"}
+                aria-pressed={filter === option.id}
+                onClick={() => setFilter(option.id)}
+              >
+                {option.label} ({option.count})
+              </button>
+            ))}
+          </fieldset>
         </div>
         <Loadable
           query={overview}

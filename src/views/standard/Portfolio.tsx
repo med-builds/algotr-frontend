@@ -7,7 +7,7 @@ import { usePref } from "../../shell/prefs";
 import { useSymbolDrawer } from "../../shell/symbolDrawer";
 import { type PositionSort, portfolioAllocation, sortPositions } from "./insights";
 import { currency, observed } from "./model";
-import { LinkAction, Page, Panel, Pill, Unavailable, Updated } from "./shared";
+import { AllocationStrip, LinkAction, Page, Panel, Pill, Unavailable, Updated } from "./shared";
 
 const HistoryChart = lazy(() => import("./HistoryChart"));
 
@@ -78,49 +78,7 @@ export default function Portfolio() {
                 </strong>
               </div>
             </div>
-            {allocation && allocation.segments.length > 0 && (
-              <section className="consumer-allocation" aria-label="Portfolio allocation">
-                <div
-                  className="consumer-allocation-bar"
-                  role="img"
-                  aria-label="Allocation breakdown"
-                >
-                  {allocation.segments.map((segment, index) => (
-                    <span
-                      key={segment.id}
-                      className={`consumer-alloc-seg seg-${segment.kind === "cash" ? "cash" : segment.kind === "other" ? "other" : index}`}
-                      style={{ width: `${Math.max(segment.share * 100, 1.5)}%` }}
-                      title={`${segment.label}: ${percent(segment.share, 1)}`}
-                    />
-                  ))}
-                </div>
-                <div className="consumer-allocation-legend">
-                  {allocation.segments.map((segment, index) =>
-                    segment.kind === "holding" ? (
-                      <button
-                        type="button"
-                        key={segment.id}
-                        className="consumer-alloc-chip interactive"
-                        onClick={() => openSymbol(segment.id)}
-                      >
-                        <span className={`consumer-alloc-dot seg-${index}`} aria-hidden="true" />
-                        <strong>{segment.label}</strong>
-                        <span>{percent(segment.share, 1)}</span>
-                      </button>
-                    ) : (
-                      <span key={segment.id} className="consumer-alloc-chip">
-                        <span
-                          className={`consumer-alloc-dot seg-${segment.kind}`}
-                          aria-hidden="true"
-                        />
-                        <span>{segment.label}</span>
-                        <span>{percent(segment.share, 1)}</span>
-                      </span>
-                    ),
-                  )}
-                </div>
-              </section>
-            )}
+            <AllocationStrip allocation={allocation} />
             <Updated at={accountQuery.dataUpdatedAt} />
           </>
         ) : (

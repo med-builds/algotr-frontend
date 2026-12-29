@@ -11,7 +11,7 @@ import type { ColDef } from "ag-grid-community";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router";
 import { api, detail } from "../api/client";
-import { useRegimeQuery, useScannerReviewQuery } from "../api/queries";
+import { usePositionsQuery, useRegimeQuery, useScannerReviewQuery } from "../api/queries";
 import type { components } from "../api/schema";
 import { ChartCard } from "../components/ChartCard";
 import { RuleLine, TradesLine } from "../components/chart/OverlayLine";
@@ -33,9 +33,10 @@ import { type Focus, PriceChart } from "../components/PriceChart";
 import { SectionCard } from "../components/SectionCard";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
-import { money, percent, signedPercent, time } from "../format";
+import { money, percent, quantity, signedMoney, signedPercent, time, tone } from "../format";
 import { normalizeSymbol } from "../forms/validation";
 import { focusSymbol, useFocusedSymbol } from "../shell/commands";
+import { useExperience } from "../shell/experience";
 import { usePhone } from "../shell/mobile";
 import { usePref } from "../shell/prefs";
 import { useSymbolDrawer } from "../shell/symbolDrawer";
@@ -133,10 +134,22 @@ const COINS: ColDef<Coin>[] = [
   },
 ];
 
-function Watchlist({ chosen, onPick }: { chosen: string; onPick: (symbol: string) => void }) {
+function canonicalSymbol(value: string): string {
+  return value.replace("/", "").toUpperCase();
+}
+
+function Watchlist({
+  chosen,
+  heldSymbols,
+  onPick,
+}: {
+  chosen: string;
+  heldSymbols: Set<string>;
+  onPick: (symbol: string) => void;
+}) {
   const symbols = api.useQuery("get", "/stream/symbols", undefined, { staleTime: 300_000 });
   const { quotes } = useStream();
-  const list = symbols.data ?? [];
+  const list = Array.isArray(symbols.data) ? symbols.data : [];
   return (
     <section className="watchlist-strip" aria-label="Watchlist">
       <span className="watchlist-strip-label">
@@ -154,15 +167,20 @@ function Watchlist({ chosen, onPick }: { chosen: string; onPick: (symbol: string
             const quote = quotes[symbol];
             const mid = quote ? (quote.bid_price + quote.ask_price) / 2 : null;
             const active = symbol === chosen;
+            const held = heldSymbols.has(canonicalSymbol(symbol));
             return (
               <button
                 key={symbol}
                 type="button"
                 className={`watchlist-row-btn num${active ? " chosen" : ""}`}
                 aria-pressed={active}
+                title={held ? `${symbol} · currently held` : symbol}
                 onClick={() => onPick(symbol)}
               >
-                <span className="watchlist-sym">{symbol}</span>
+                <span className="watchlist-sym">
+                  {held ? <span className="watchlist-held-dot" aria-hidden="true" /> : null}
+                  {symbol}
+                </span>
                 <span className="watchlist-price">{money(mid)}</span>
               </button>
             );
@@ -447,9 +465,12 @@ function SymbolNews({ symbol }: { symbol: string }) {
 export function Markets() {
   const dark = useDark();
   const phone = usePhone();
+  const standard = useExperience() === "standard";
+  const canTrade = !phone && !standard;
   const ticket = useTicket();
   const openSymbol = useSymbolDrawer();
   const stream = useStream();
+  const positions = usePositionsQuery();
   const asked = (useLocation().state as { symbol?: string } | null)?.symbol;
   const focused = useFocusedSymbol();
   const [symbol, setSymbol] = useState(asked ?? focused);
@@ -535,7 +556,7 @@ export function Markets() {
     [traced],
   );
   const series = useMemo(
-    () => (traced ? traceCandles(traced) : (bars.data ?? [])),
+    () => (traced ? traceCandles(traced) : Array.isArray(bars.data) ? bars.data : []),
     [traced, bars.data],
   );
   const markers = useMemo(() => {
@@ -548,8 +569,18 @@ export function Markets() {
   }, [traced, trading, fills.data, closed.data, costs.data, symbol, frame]);
   const first = series[0]?.close;
   const traded = stream.trades[symbol]?.price;
+  const recentBars = Array.isArray(recent.data) ? recent.data : undefined;
   const last =
-    (streaming ? traded : undefined) ?? recent.data?.at(-1)?.close ?? series.at(-1)?.close;
+    (streaming ? traded : undefined) ?? recentBars?.at(-1)?.close ?? series.at(-1)?.close;
+  const heldList = Array.isArray(positions.data) ? positions.data : [];
+  const heldSymbols = useMemo(
+    () => new Set(heldList.map((pos) => canonicalSymbol(pos.symbol))),
+    [heldList],
+  );
+  const heldPosition = useMemo(
+    () => heldList.find((pos) => canonicalSymbol(pos.symbol) === canonicalSymbol(symbol)) ?? null,
+    [heldList, symbol],
+  );
   const funnel = scan.data?.funnel;
   const pick = (next: string) => {
     setSymbol(next);
@@ -584,7 +615,7 @@ export function Markets() {
             <Button small outlined icon="info-sign" onClick={() => openSymbol(symbol)}>
               Inspect {symbol}
             </Button>
-            {!phone ? (
+            {canTrade ? (
               <>
                 <Button
                   small
@@ -603,9 +634,9 @@ export function Markets() {
                   Sell
                 </Button>
               </>
-            ) : (
+            ) : phone ? (
               <StatusBadge kind="mode" value="manual" label="Monitoring only on mobile" compact />
-            )}
+            ) : null}
           </>
         }
       />
@@ -620,7 +651,7 @@ export function Markets() {
       <OpportunityScannerPanel onPickSymbol={pick} />
 
       <div className="markets">
-        <Watchlist chosen={symbol} onPick={pick} />
+        <Watchlist chosen={symbol} heldSymbols={heldSymbols} onPick={pick} />
         <ChartCard
           id="markets-price-chart"
           title={`${symbol} price & overlays`}
@@ -651,7 +682,7 @@ export function Markets() {
               <Button small outlined icon="info-sign" onClick={() => openSymbol(symbol)}>
                 Inspect
               </Button>
-              {!phone ? (
+              {canTrade ? (
                 <>
                   <Button small intent="success" onClick={() => ticket({ symbol, side: "buy" })}>
                     Buy
@@ -670,6 +701,25 @@ export function Markets() {
               label="Over the chart"
               value={first && last ? signedPercent(last / first - 1) : "—"}
             />
+            {heldPosition ? (
+              <>
+                <Figure
+                  label="Your position"
+                  value={`${quantity(heldPosition.qty)} · ${money(heldPosition.market_value)}`}
+                  note={`Avg ${money(heldPosition.avg_entry_price)}`}
+                />
+                <Figure
+                  label="Unrealized P&L"
+                  value={signedMoney(heldPosition.unrealized_pl)}
+                  note={
+                    heldPosition.unrealized_plpc != null
+                      ? signedPercent(heldPosition.unrealized_plpc)
+                      : undefined
+                  }
+                  tone={tone(heldPosition.unrealized_pl)}
+                />
+              </>
+            ) : null}
           </div>
           {rule ? (
             <RuleLine

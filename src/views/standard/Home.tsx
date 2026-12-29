@@ -10,7 +10,7 @@ import {
 import { percent, quantity, signedPercent, time, tone } from "../../format";
 import { readPref } from "../../shell/prefs";
 import { useSymbolDrawer } from "../../shell/symbolDrawer";
-import { portfolioAllocation, sortPositions } from "./insights";
+import { decisionHighlights, portfolioAllocation, sortPositions } from "./insights";
 import {
   automationSummary,
   currency,
@@ -19,7 +19,16 @@ import {
   protectionIssues,
   protectionSummary,
 } from "./model";
-import { DecisionRow, LinkAction, Page, Panel, Pill, Unavailable, Updated } from "./shared";
+import {
+  AllocationStrip,
+  DecisionRow,
+  LinkAction,
+  Page,
+  Panel,
+  Pill,
+  Unavailable,
+  Updated,
+} from "./shared";
 
 export default function Home() {
   const accountQuery = useAccountQuery();
@@ -118,6 +127,7 @@ export default function Home() {
                 <strong>{sortedPositions ? sortedPositions.length : "—"}</strong>
               </div>
             </div>
+            <AllocationStrip allocation={allocation} />
             <Updated at={accountQuery.dataUpdatedAt} />
           </>
         ) : (
@@ -203,9 +213,24 @@ export default function Home() {
           {!decisions ? (
             <Unavailable name="decision history" query={decisionsQuery} />
           ) : decisions.length ? (
-            decisions
-              .slice(0, 4)
-              .map((decision) => <DecisionRow key={decision.id} decision={decision} compact />)
+            decisions.slice(0, 4).map((decision) => {
+              const info = decisionHighlights(decision);
+              return (
+                <DecisionRow
+                  key={decision.id}
+                  decision={decision}
+                  compact
+                  badges={
+                    <>
+                      <Pill tone={info.riskTone}>{info.riskLabel}</Pill>
+                      <span className="consumer-meta-tag">{info.strategy}</span>
+                    </>
+                  }
+                >
+                  {info.primaryReason && <p className="consumer-clamp-1">{info.primaryReason}</p>}
+                </DecisionRow>
+              );
+            })
           ) : (
             <p className="consumer-empty">No recorded decisions yet.</p>
           )}

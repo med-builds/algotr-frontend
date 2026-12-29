@@ -1,7 +1,7 @@
-import { Button, Callout, HTMLTable, Tab, Tabs, Tag } from "@blueprintjs/core";
+import { Button, Callout, HTMLTable, InputGroup, Tab, Tabs, Tag } from "@blueprintjs/core";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api/client";
 import { invalidateCompliance } from "../api/invalidation";
 import { Th } from "../components/Explained";
@@ -85,7 +85,8 @@ export function Compliance() {
       notifySuccess("Shariah re-screen started");
     },
   });
-  const [onlyHeld, setOnlyHeld] = usePref("compliance-only-held", false);
+  const [filter, setFilter] = usePref<"all" | "held" | "non_compliant">("compliance-filter", "all");
+  const [search, setSearch] = useState("");
   const [tab, setTab] = usePref<"screening" | "compare" | "purification">(
     "compliance-tab",
     "screening",
@@ -132,6 +133,18 @@ export function Compliance() {
       ? "non_compliant"
       : "compliant";
 
+  const heldCount = rows.filter((row) => row.held).length;
+  const nonCompliantCount = rows.filter((row) => !row.allowed).length;
+  const visibleRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (filter === "held" && !row.held) return false;
+      if (filter === "non_compliant" && row.allowed) return false;
+      if (!q) return true;
+      return row.symbol.toLowerCase().includes(q) || row.authority.toLowerCase().includes(q);
+    });
+  }, [rows, filter, search]);
+
   const screeningTab = (
     <div className="stack">
       <PortfolioImpactPanel />
@@ -143,16 +156,6 @@ export function Compliance() {
           <div className="inline-actions">
             <Button
               small
-              className="m3-filter-chip"
-              outlined={!onlyHeld}
-              active={onlyHeld}
-              icon={onlyHeld ? "tick" : undefined}
-              onClick={() => setOnlyHeld(!onlyHeld)}
-            >
-              Holdings only
-            </Button>
-            <Button
-              small
               icon="refresh"
               loading={rescan.isPending}
               onClick={() => rescan.mutate({})}
@@ -162,14 +165,43 @@ export function Compliance() {
           </div>
         }
       >
+        <div className="workspace-filter-row">
+          <InputGroup
+            leftIcon="search"
+            className="strategy-search"
+            aria-label="Search screened symbols"
+            placeholder="Search symbol or rationale"
+            value={search}
+            onValueChange={setSearch}
+          />
+          <fieldset className="consumer-filter-row" aria-label="Filter screened symbols">
+            {(
+              [
+                { id: "all", label: `All (${rows.length})` },
+                { id: "held", label: `Held (${heldCount})` },
+                { id: "non_compliant", label: `Non-compliant (${nonCompliantCount})` },
+              ] as const
+            ).map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className={filter === option.id ? "consumer-chip active" : "consumer-chip"}
+                aria-pressed={filter === option.id}
+                onClick={() => setFilter(option.id)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </fieldset>
+        </div>
         <Loadable
           query={holdings}
-          isEmpty={rows.filter((row) => !onlyHeld || row.held).length === 0}
-          empty="No screened symbols"
+          isEmpty={visibleRows.length === 0}
+          empty={rows.length === 0 ? "No screened symbols" : "No symbols match this filter"}
           emptyIcon="shield"
         >
           <Grid
-            rows={rows.filter((row) => !onlyHeld || row.held)}
+            rows={visibleRows}
             columns={COLUMNS}
             rowId={(row) => row.symbol}
             onRow={(row) => openSymbol(row.symbol)}

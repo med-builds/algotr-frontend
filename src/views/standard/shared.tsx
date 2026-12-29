@@ -1,9 +1,10 @@
 import { Button, Callout, Icon, Spinner } from "@blueprintjs/core";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { time } from "../../format";
+import { percent, time } from "../../format";
 import { isStandardPath } from "../../shell/experience";
 import { useSymbolDrawer } from "../../shell/symbolDrawer";
+import type { PortfolioAllocation } from "./insights";
 import { type Decision, decisionLabel } from "./model";
 
 export function Page({
@@ -115,6 +116,51 @@ export function SymbolButton({ symbol, className = "" }: { symbol: string; class
     >
       <strong>{symbol}</strong>
     </button>
+  );
+}
+
+export function AllocationStrip({
+  allocation,
+}: {
+  allocation: PortfolioAllocation | null | undefined;
+}) {
+  const openSymbol = useSymbolDrawer();
+  if (!allocation || allocation.segments.length === 0) return null;
+  return (
+    <section className="consumer-allocation" aria-label="Portfolio allocation">
+      <div className="consumer-allocation-bar" role="img" aria-label="Allocation breakdown">
+        {allocation.segments.map((segment, index) => (
+          <span
+            key={segment.id}
+            className={`consumer-alloc-seg seg-${segment.kind === "cash" ? "cash" : segment.kind === "other" ? "other" : index}`}
+            style={{ width: `${Math.max(segment.share * 100, 1.5)}%` }}
+            title={`${segment.label}: ${percent(segment.share, 1)}`}
+          />
+        ))}
+      </div>
+      <div className="consumer-allocation-legend">
+        {allocation.segments.map((segment, index) =>
+          segment.kind === "holding" ? (
+            <button
+              type="button"
+              key={segment.id}
+              className="consumer-alloc-chip interactive"
+              onClick={() => openSymbol(segment.id)}
+            >
+              <span className={`consumer-alloc-dot seg-${index}`} aria-hidden="true" />
+              <strong>{segment.label}</strong>
+              <span>{percent(segment.share, 1)}</span>
+            </button>
+          ) : (
+            <span key={segment.id} className="consumer-alloc-chip">
+              <span className={`consumer-alloc-dot seg-${segment.kind}`} aria-hidden="true" />
+              <span>{segment.label}</span>
+              <span>{percent(segment.share, 1)}</span>
+            </span>
+          ),
+        )}
+      </div>
+    </section>
   );
 }
 

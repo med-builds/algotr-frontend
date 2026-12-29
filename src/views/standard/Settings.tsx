@@ -1,17 +1,19 @@
 import { Button, ButtonGroup, Switch } from "@blueprintjs/core";
 import { useNavigate } from "react-router";
 import { useAccountQuery } from "../../api/queries";
+import { useDetailLevel } from "../../shell/detailLevel";
 import { ExperienceSwitch } from "../../shell/ExperienceSwitch";
 import { accountEnvironment } from "../../shell/env";
 import { setExperience } from "../../shell/experience";
 import { setTimezone, useReducedMotion, useTimezone, ZONES, type Zone } from "../../shell/prefs";
 import { useThemeControl } from "../../shell/theme";
-import { observed } from "./model";
+import { currency, observed } from "./model";
 import { LinkAction, Page, Panel, Pill, Unavailable } from "./shared";
 
 export default function Settings() {
   const navigate = useNavigate();
   const [theme, setTheme] = useThemeControl();
+  const [detailLevel, setDetailLevel] = useDetailLevel();
   const [reduced, setReduced] = useReducedMotion();
   const zone = useTimezone();
   const query = useAccountQuery();
@@ -27,17 +29,23 @@ export default function Settings() {
         {!account ? (
           <Unavailable name="account" query={query} />
         ) : (
-          <Pill tone={env === "paper" ? "success" : "warning"}>
-            {env === "paper"
-              ? "Practice account verified"
-              : env === "live"
-                ? "Real-money account detected"
-                : "Account not verified"}
-          </Pill>
+          <div className="consumer-status-line">
+            <Pill tone={env === "paper" ? "success" : "warning"}>
+              {env === "paper"
+                ? "Practice account verified"
+                : env === "live"
+                  ? "Real-money account detected"
+                  : "Account not verified"}
+            </Pill>
+            <span className="consumer-note">
+              Equity {currency(account.equity, account.currency)} · Cash{" "}
+              {currency(account.cash, account.currency)}
+            </span>
+          </div>
         )}
         <LinkAction to="/setup">Review account setup</LinkAction>
       </Panel>
-      <Panel title="Appearance">
+      <Panel title="Appearance and detail">
         <div className="consumer-field">
           <span>Theme</span>
           <ButtonGroup>
@@ -54,6 +62,25 @@ export default function Settings() {
               onClick={() => setTheme("dark")}
             >
               Dark
+            </Button>
+          </ButtonGroup>
+        </div>
+        <div className="consumer-field">
+          <span>Information detail</span>
+          <ButtonGroup>
+            <Button
+              active={detailLevel === "guided"}
+              aria-pressed={detailLevel === "guided"}
+              onClick={() => setDetailLevel("guided")}
+            >
+              Guided
+            </Button>
+            <Button
+              active={detailLevel === "detailed"}
+              aria-pressed={detailLevel === "detailed"}
+              onClick={() => setDetailLevel("detailed")}
+            >
+              Detailed
             </Button>
           </ButtonGroup>
         </div>
@@ -96,6 +123,19 @@ export default function Settings() {
             Alert delivery settings
           </Button>
         </div>
+        <details className="consumer-details">
+          <summary>Keyboard shortcuts</summary>
+          <dl className="consumer-diagnostic-grid compact">
+            <div>
+              <dt>Search &amp; inspect any ticker</dt>
+              <dd>Ctrl+K / Cmd+K</dd>
+            </div>
+            <div>
+              <dt>Close inspector or dialog</dt>
+              <dd>Esc</dd>
+            </div>
+          </dl>
+        </details>
       </Panel>
     </Page>
   );
