@@ -1,9 +1,10 @@
 import { type HotkeyConfig, MenuItem, useHotkeys } from "@blueprintjs/core";
 import { type ItemRenderer, Omnibar } from "@blueprintjs/select";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { normalizeSymbol } from "../forms/validation";
 import { emit, focusSymbol, useCommand, useFocusedSymbol } from "./commands";
+import { isStandardPath, setExperience } from "./experience";
 import { usePhone } from "./mobile";
 import { VIEWS } from "./Sidebar";
 import { useSymbolDrawer } from "./symbolDrawer";
@@ -70,9 +71,58 @@ export function Hotkeys({ standard = false }: { standard?: boolean }) {
 }
 
 function StandardHotkeys() {
+  const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
+  const [palette, setPalette] = useState(false);
   const escaped = useRef(0);
+  useCommand("palette", () => setPalette(true));
+  const returnPath = `${pathname}${search}${hash}`;
+  const go = useCallback(
+    (path: string) => {
+      if (isStandardPath(path)) navigate(path);
+      else navigate(path, { state: { standardReturn: returnPath } });
+    },
+    [navigate, returnPath],
+  );
+  const actions = useMemo<Action[]>(
+    () => [
+      {
+        key: "setup",
+        label: "Review account setup",
+        hint: "Setup",
+        matchText: "practice account cash safeguards automation",
+        run: () => go("/setup"),
+      },
+      ...VIEWS.map((view) => ({
+        key: `view-${view.path}`,
+        label: view.label,
+        hint: view.workspaceLabel,
+        matchText: `${view.path} ${view.workspaceLabel}`,
+        run: () => go(view.path),
+      })),
+      {
+        key: "advanced-settings",
+        label: "Advanced settings",
+        hint: "Settings",
+        matchText: "technical alerts configuration preferences",
+        run: () => {
+          setExperience("advanced");
+          navigate("/settings?tab=general", { state: { standardReturn: returnPath } });
+        },
+      },
+      { key: "halt", label: "Emergency stop", hint: "Safety", run: () => emit("halt") },
+    ],
+    [go, navigate, returnPath],
+  );
   const hotkeys = useMemo<HotkeyConfig[]>(
     () => [
+      {
+        combo: "mod+k",
+        global: true,
+        label: "Search workspaces and tools",
+        preventDefault: true,
+        onKeyDown: () => setPalette(true),
+      },
       {
         combo: "esc",
         global: true,
@@ -93,7 +143,23 @@ function StandardHotkeys() {
     [],
   );
   useHotkeys(hotkeys);
-  return null;
+  return (
+    <Omnibar<Action>
+      isOpen={palette}
+      items={actions}
+      itemRenderer={renderAction}
+      itemPredicate={matches}
+      onItemSelect={(action) => {
+        setPalette(false);
+        action.run();
+      }}
+      onClose={() => setPalette(false)}
+      inputProps={{ ...INPUT, placeholder: "Search workspaces, tools, or setup…" }}
+      overlayProps={OVERLAY}
+      resetOnSelect
+      noResults={NO_RESULTS}
+    />
+  );
 }
 
 function AdvancedHotkeys() {
