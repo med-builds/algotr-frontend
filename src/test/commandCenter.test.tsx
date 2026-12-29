@@ -513,7 +513,9 @@ describe("IntelligenceOverview & CommandCenter", () => {
     const readiness = screen.getByRole("region", { name: "Operational readiness" });
     expect((await within(readiness).findAllByText("Not verified")).length).toBeGreaterThan(0);
     expect(
-      await within(readiness).findByText(/Order authorization is not verified by this summary/),
+      await within(readiness).findByText(
+        /Individual order authorization is assessed separately for each order\./,
+      ),
     ).toBeInTheDocument();
     expect(await screen.findByText(/Some safety checks are unavailable/)).toBeInTheDocument();
     expect(
@@ -543,7 +545,9 @@ describe("IntelligenceOverview & CommandCenter", () => {
     expect(await within(readiness).findAllByText("No reported issue")).not.toHaveLength(0);
     expect(within(readiness).getAllByText("Not verified").length).toBeGreaterThan(0);
     expect(
-      within(readiness).getByText(/Order authorization is not verified by this summary/),
+      within(readiness).getByText(
+        /Individual order authorization is assessed separately for each order\./,
+      ),
     ).toBeInTheDocument();
   });
 

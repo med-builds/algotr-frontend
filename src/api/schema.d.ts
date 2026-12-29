@@ -3513,6 +3513,11 @@ export interface components {
              */
             unexplained: number;
             challenger?: components["schemas"]["ChallengerStatus"] | null;
+            /**
+             * Retrain Pending
+             * @default false
+             */
+            retrain_pending?: boolean;
         };
         /** AgentsStatus */
         AgentsStatus: {

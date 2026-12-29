@@ -126,7 +126,7 @@ function Groups({
             : "—",
         cellClass: numClass,
         type: "rightAligned",
-        tooltipValueGetter: (p) =>
+        tooltip: (p) =>
           p.data?.verdict.gates.map((g) => `${g.passed ? "PASS" : "FAIL"}: ${g.name}`).join("\n"),
       },
       {
@@ -543,7 +543,7 @@ function Scanner() {
         field: "checks",
         headerName: "Checks",
         cellClass: numClass,
-        tooltipField: "checksTitle",
+        tooltip: (p) => p.data?.checksTitle,
       },
     ],
     [],

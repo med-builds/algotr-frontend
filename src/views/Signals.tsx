@@ -52,6 +52,7 @@ export function driftRetrainingStatus(
   stream: Pick<DriftStream, "name" | "kind">,
   status: AgentsStatus | undefined,
 ): string {
+  if (stream.kind === "ensemble") return "RL ensemble; retraining applies per component agent.";
   if (stream.kind !== "agent") return "Rule-based strategy; no model to retrain.";
   if (!status) return "Retraining status unavailable.";
   if (!status.enabled) return "AI agents are disabled; no automatic retrain will run.";
@@ -63,15 +64,50 @@ export function driftRetrainingStatus(
 
   if (agent.challenger) {
     const ch = agent.challenger;
-    return [
-      `v${ch.version}: ${ch.days}/${ch.needed} out-of-sample sessions.`,
-      "Forward shadow evaluation.",
-    ].join(" ");
+    const base = `v${ch.version}: ${ch.days}/${ch.needed} out-of-sample sessions. Forward shadow evaluation.`;
+    return agent.retrain_pending ? `${base} Retrain queued after evaluation.` : base;
   }
+  if (agent.retrain_pending) return "Retrain queued for next agent check.";
+  if (!agent.model) return "No active admitted model (awaiting next window or manual retrain).";
   return "No challenger evaluation reported.";
 }
 
-function DriftBanner() {
+function driftCutSuffix(cutAgents: DriftStream[], agentsStatus: AgentsStatus | undefined): string {
+  if (!cutAgents.length || !agentsStatus) return "";
+  const matched = cutAgents
+    .map((stream) => {
+      const algo = stream.name.replace(/^ai-/, "").toLowerCase();
+      return agentsStatus.agents.find((entry) => entry.algorithm.toLowerCase() === algo);
+    })
+    .filter((agent): agent is AgentsStatus["agents"][number] => agent !== undefined);
+
+  if (!matched.length) return "";
+  const busyAlgo = agentsStatus.busy?.toLowerCase();
+  if (
+    busyAlgo &&
+    matched.some(
+      (agent) =>
+        agent.algorithm.toLowerCase() === busyAlgo && (agent.retrain_pending || !agent.model),
+    )
+  ) {
+    return "; retraining in progress";
+  }
+  if (matched.some((agent) => agent.retrain_pending === true)) {
+    return "; retrain queued";
+  }
+  if (matched.some((agent) => agent.challenger != null)) {
+    return "; challenger in shadow evaluation";
+  }
+  const noModelAgents = matched.filter((agent) => agent.model == null);
+  if (noModelAgents.length > 0) {
+    return noModelAgents.some((agent) => agent.days > 0)
+      ? "; no active model (failed OOS admission)"
+      : "; no active model";
+  }
+  return "";
+}
+
+export function DriftBanner() {
   const dark = useDark();
   const phone = usePhone();
   const [open, setOpen] = useState(false);
@@ -87,13 +123,14 @@ function DriftBanner() {
   });
   const streams = drift.data?.streams ?? [];
   const cut = streams.filter((stream) => stream.until);
+  const cutAgents = cut.filter((stream) => stream.kind === "agent");
   const month = Date.now() - 30 * 86_400_000;
   const recent = streams.filter((stream) =>
     stream.events.some((event) => event.adverse && new Date(event.time).getTime() > month),
   );
   const state = cut.length ? "danger" : recent.length ? "warning" : "success";
   const line = cut.length
-    ? `Sized down: ${cut.map((stream) => stream.name).join(", ")}; retraining asked`
+    ? `Sized down: ${cut.map((stream) => stream.name).join(", ")}${driftCutSuffix(cutAgents, agentsStatus)}`
     : recent.length
       ? `Adverse change in the last 30 days: ${recent.map((stream) => stream.name).join(", ")}`
       : "No adverse drift in the last 30 days";

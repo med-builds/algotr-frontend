@@ -84,7 +84,7 @@ const COLUMNS: ColDef<Detailed>[] = [
             : "non_compliant";
       return <StatusBadge kind="shariah" value={value} compact />;
     },
-    tooltipField: "shariah",
+    tooltip: (params) => params.data?.shariah,
   },
   { field: "days", headerName: "Days held", cellClass: numClass, type: "rightAligned" },
 ];

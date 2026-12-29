@@ -174,7 +174,7 @@ export function Reconciliation() {
         headerName: "State",
         width: 155,
         filter: true,
-        tooltipField: "note",
+        tooltip: (p) => p.data?.note,
         cellRenderer: (p: { data?: Compared }) => (p.data ? comparisonBadge(p.data.state) : null),
       },
       {
