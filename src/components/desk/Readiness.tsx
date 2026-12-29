@@ -221,8 +221,8 @@ export function Readiness({ detailed = false }: { detailed?: boolean }) {
               </details>
             )}
             <p className="caption muted m-0">
-              Checked {time(evidence.checked_at)}. Order authorization is not verified by this
-              summary; individual orders are assessed separately.
+              Checked {time(evidence.checked_at)}. Individual order authorization is assessed
+              separately for each order.
             </p>
           </div>
         ) : null}
