@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { api } from "../../api/client";
 import { useAccountQuery, usePositionsQuery } from "../../api/queries";
-import { day, quantity, tone } from "../../format";
+import { day, quantity, time, tone } from "../../format";
 import { currency, observed } from "./model";
 import { LinkAction, Page, Panel, Unavailable, Updated } from "./shared";
 
@@ -18,14 +18,9 @@ const periods = [
 export default function Portfolio() {
   const accountQuery = useAccountQuery();
   const positionsQuery = usePositionsQuery();
-  const [period, setPeriod] = useState<(typeof periods)[number][0]>("1M");
-  const historyQuery = api.useQuery("get", "/portfolio/history", { params: { query: { period } } });
   const account = observed(accountQuery);
   const positions = observed(positionsQuery);
-  const history = observed(historyQuery);
-  const points = [...new Map((history ?? []).map((point) => [point.time, point])).values()]
-    .filter((p) => Number.isFinite(p.equity) && Number.isFinite(Date.parse(p.time)))
-    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  const [historyOpen, setHistoryOpen] = useState(false);
   return (
     <Page
       title="Portfolio"
@@ -53,48 +48,9 @@ export default function Portfolio() {
           <Unavailable name="account balance" query={accountQuery} />
         )}
       </Panel>
-      <Panel title="Account value over time">
-        <fieldset className="consumer-periods" aria-label="History period">
-          {periods.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={period === id ? "selected" : ""}
-              aria-pressed={period === id}
-              onClick={() => setPeriod(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </fieldset>
-        {!history ? (
-          <Unavailable name="account history" query={historyQuery} />
-        ) : points.length < 2 || !account ? (
-          <p className="consumer-empty">Not enough verified account history to show a chart.</p>
-        ) : (
-          <>
-            <Suspense fallback={<p role="status">Loading chart…</p>}>
-              <HistoryChart points={points} code={account.currency} />
-            </Suspense>
-            <p className="consumer-note">
-              Account value includes deposits and withdrawals; it is not investment return.
-            </p>
-            <details className="consumer-details">
-              <summary>Recorded values</summary>
-              <ul className="consumer-history">
-                {points.map((point) => (
-                  <li key={point.time}>
-                    {day(point.time)} <strong>{currency(point.equity, account.currency)}</strong>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </>
-        )}
-      </Panel>
       <Panel
         title="Your holdings"
-        action={<LinkAction to="/markets">Explore markets in Advanced</LinkAction>}
+        action={<LinkAction to="/command-center?view=orders">Review orders</LinkAction>}
       >
         {!positions ? (
           <Unavailable name="holdings" query={positionsQuery} />
@@ -120,6 +76,68 @@ export default function Portfolio() {
           <p className="consumer-empty">No holdings reported by the broker.</p>
         )}
       </Panel>
+      <Panel title="Account history">
+        <details
+          className="consumer-details"
+          onToggle={(event) => setHistoryOpen(event.currentTarget.open)}
+        >
+          <summary>Show account value over time</summary>
+          {historyOpen && <History code={account?.currency} />}
+        </details>
+      </Panel>
     </Page>
+  );
+}
+
+function History({ code }: { code?: string }) {
+  const [period, setPeriod] = useState<(typeof periods)[number][0]>("1M");
+  const historyQuery = api.useQuery("get", "/portfolio/history", { params: { query: { period } } });
+  const history = observed(historyQuery);
+  const points = [
+    ...new Map((history ?? []).map((point) => [Date.parse(point.time), point])).values(),
+  ]
+    .filter((p) => Number.isFinite(p.equity) && Number.isFinite(Date.parse(p.time)))
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  return (
+    <>
+      <fieldset className="consumer-periods" aria-label="History period">
+        {periods.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={period === id ? "selected" : ""}
+            aria-pressed={period === id}
+            onClick={() => setPeriod(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </fieldset>
+      {!history ? (
+        <Unavailable name="account history" query={historyQuery} />
+      ) : points.length < 2 || !code ? (
+        <p className="consumer-empty">Not enough verified account history to show a chart.</p>
+      ) : (
+        <>
+          <Suspense fallback={<p role="status">Loading chart…</p>}>
+            <HistoryChart points={points} code={code} intraday={period === "1D"} />
+          </Suspense>
+          <p className="consumer-note">
+            Account value includes deposits and withdrawals; it is not investment return.
+          </p>
+          <details className="consumer-details">
+            <summary>Recorded values</summary>
+            <ul className="consumer-history">
+              {points.map((point) => (
+                <li key={point.time}>
+                  {period === "1D" ? time(point.time) : day(point.time)}{" "}
+                  <strong>{currency(point.equity, code)}</strong>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
+    </>
   );
 }

@@ -35,8 +35,6 @@ export default function Settings() {
           </Pill>
         )}
         <LinkAction to="/setup">Review account setup</LinkAction>
-        <LinkAction to="/automation">Automation preferences</LinkAction>
-        <LinkAction to="/risk">Protection limits</LinkAction>
       </Panel>
       <Panel title="Appearance">
         <div className="consumer-field">
@@ -82,13 +80,13 @@ export default function Settings() {
           onChange={(event) => setReduced(event.currentTarget.checked)}
         />
       </Panel>
-      <Panel title="Advanced workspace">
+      <Panel title="More tools">
         <p>
           Use research, strategies, backtests, AI models, detailed risk tools and trading controls
           when you need them. You can switch back to the standard experience at any time.
         </p>
         <div className="consumer-actions">
-          <Button intent="primary" icon="dashboard" onClick={() => advanced("/research")}>
+          <Button outlined icon="dashboard" onClick={() => advanced("/research")}>
             Switch to Advanced
           </Button>
           <Button outlined onClick={() => advanced("/settings?tab=alerts")}>

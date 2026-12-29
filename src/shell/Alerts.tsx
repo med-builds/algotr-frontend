@@ -37,7 +37,7 @@ function seenAt(): number {
   }
 }
 
-export function Alerts() {
+export function Alerts({ plain = false }: { plain?: boolean } = {}) {
   const navigate = useNavigate();
   const client = useQueryClient();
   const [seen, setSeen] = useState(seenAt);
@@ -72,7 +72,7 @@ export function Alerts() {
     if (!fresh.length && !resolved.length) return;
     void toaster().then((shown) => {
       for (const alert of resolved) shown.dismiss(`alert:${alert.id}`);
-      for (const alert of fresh)
+      for (const alert of plain ? fresh.filter((alert) => alert.tier === "P0") : fresh)
         shown.show(
           {
             message: `${alert.title}${alert.detail ? `: ${alert.detail}` : ""}`,
@@ -82,7 +82,7 @@ export function Alerts() {
           `alert:${alert.id}`,
         );
     });
-  }, [found.data]);
+  }, [found.data, plain]);
   const unread = alerts.filter((alert) => new Date(alert.time).getTime() > seen).length;
   const p0Count = allAlerts.filter(
     (alert) => alert.tier === "P0" && !alert.acknowledged && !alert.cleared,
@@ -107,6 +107,31 @@ export function Alerts() {
           ? String(unread)
           : "";
 
+  if (plain)
+    return (
+      <Button
+        minimal
+        className="m3-badge-button"
+        style={{ minWidth: 44, minHeight: 44 }}
+        icon={p0Count ? "warning-sign" : "notifications"}
+        intent={p0Count ? "danger" : undefined}
+        aria-label={
+          found.isError
+            ? "Alerts feed unavailable"
+            : `Alerts, ${unread} unread${p0Count ? `, ${p0Count} critical` : ""}`
+        }
+        onClick={() => {
+          if (!found.isError && found.data) markSeen();
+          navigate("/command-center?view=alerts");
+        }}
+      >
+        {(p0Count || unread) > 0 && (
+          <span className="m3-badge" aria-hidden="true">
+            {p0Count ? "!" : unread > 99 ? "99+" : unread}
+          </span>
+        )}
+      </Button>
+    );
   return (
     <PopoverNext
       placement="bottom-end"

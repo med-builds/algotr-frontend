@@ -1,26 +1,34 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { components } from "../api/schema";
 import {
   effectiveExperience,
   STANDARD_DESTINATIONS,
   setExperience,
+  standardReturnPath,
   useExperience,
 } from "../shell/experience";
+import Activity from "../views/standard/Activity";
 import { AutomationEditor, RiskEditor } from "../views/standard/editors";
 import {
   type Account,
   type Automation,
   automationChangeBlock,
   decisionLabel,
+  groupedProtectionIssues,
+  nextHomeAction,
   observed,
+  protectionIssues,
   protectionSummary,
   type Readiness,
   requiredPracticeChecks,
 } from "../views/standard/model";
+import Portfolio from "../views/standard/Portfolio";
 import Setup from "../views/standard/Setup";
+import { LinkAction } from "../views/standard/shared";
 
 const apiFixture = vi.hoisted(() => {
   let handler: ((request: Request) => Promise<Response>) | undefined;
@@ -86,6 +94,21 @@ let current = automation;
 let currentAccount = account;
 let writes: { mode: string; revision: string | null; body: unknown }[] = [];
 let staleOnWrite = false;
+let requests: string[] = [];
+let alerts: components["schemas"]["Alert"][] = [];
+const criticalAlert: components["schemas"]["Alert"] = {
+  id: "test-alert",
+  time: "2026-12-25T08:00:00Z",
+  kind: "connection",
+  title: "Connection interrupted",
+  detail: "Account stream interrupted",
+  symbol: null,
+  tier: "P0",
+  severity: "critical",
+  channels: {},
+  acknowledged: null,
+  cleared: null,
+};
 let limitWrites: { revision: string | null; body: unknown }[] = [];
 const initialLimits = {
   position_share: 0.1,
@@ -102,12 +125,32 @@ beforeEach(() => {
   current = automation;
   currentAccount = account;
   writes = [];
+  requests = [];
+  alerts = [];
   staleOnWrite = false;
   limitWrites = [];
   limits = { ...initialLimits, settings_revision: "limit-revision" };
   setExperience("standard");
   apiFixture.set(async (request) => {
     const path = new URL(request.url).pathname;
+    requests.push(`${request.method} ${path}`);
+    if (
+      [
+        "/intelligence/decisions",
+        "/orders",
+        "/systematic/execution-trace",
+        "/positions",
+        "/portfolio/history",
+      ].includes(path)
+    )
+      return reply([]);
+    if (path === "/alerts") return reply(alerts);
+    if (path === "/alerts/test-alert/ack" && request.method === "POST") {
+      alerts = alerts.map((alert) =>
+        alert.id === "test-alert" ? { ...alert, acknowledged: "2026-12-25T08:02:00Z" } : alert,
+      );
+      return reply({ ok: true });
+    }
     if (path === "/account") return reply(currentAccount);
     if (path === "/systematic/readiness") return reply(readiness);
     if (path === "/systematic/automation") {
@@ -166,6 +209,20 @@ function TestMode() {
   return <p>{useExperience()}</p>;
 }
 
+function Navigation() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return (
+    <>
+      <TestMode />
+      <LinkAction to="/research">Research details</LinkAction>
+      <button type="button" onClick={() => navigate(standardReturnPath(location.state) ?? "/")}>
+        Back to standard
+      </button>
+    </>
+  );
+}
+
 describe("consumer-first experience", () => {
   it("uses five plain destinations, preserves aliases and advanced deep links", () => {
     expect(STANDARD_DESTINATIONS.map((item) => item.label)).toEqual([
@@ -195,7 +252,7 @@ describe("consumer-first experience", () => {
     ).toBeUndefined();
     expect(decisionLabel({ action: "authorize", authorized: false })).toBe("Decision declined");
     expect(decisionLabel({ action: "authorize", authorized: true })).toBe("Decision approved");
-    expect(protectionSummary(readiness).title).toBe("Individual approval required");
+    expect(protectionSummary(readiness).title).toBe("Checks need attention");
     expect(protectionSummary(undefined).title).toBe("Checks unavailable");
   });
   it("allows preview but never paper with unresolved checks or unverified account", () => {
@@ -305,10 +362,97 @@ describe("consumer-first experience", () => {
     expect(screen.getByRole("button", { name: "Review changes" })).toBeDisabled();
     expect(writes).toHaveLength(0);
   });
+  it("groups missing evidence and flags unexpected authorization failures", () => {
+    expect(protectionIssues(readiness)).toHaveLength(requiredPracticeChecks.length - 1);
+    expect(protectionIssues(readiness).every((check) => !check.reported)).toBe(true);
+    const blocked: Readiness = {
+      ...readiness,
+      checks: [
+        ...readiness.checks,
+        { name: "Order authorization", state: "blocked" as const, detail: "Denied" },
+      ],
+    };
+    expect(protectionSummary(blocked).title).toBe("Practice trading blocked");
+    expect(groupedProtectionIssues(blocked)[0]?.id).toBe("safety");
+    expect(nextHomeAction(account, { ...automation, halted: "stop" }, blocked, false)?.to).toBe(
+      "/risk",
+    );
+    expect(nextHomeAction(account, automation, blocked, false)?.to).toBe("/setup");
+    expect(nextHomeAction(undefined, automation, blocked, true)?.to).toBe("/setup");
+  });
+  it("opens advanced details without storing an advanced preference and returns to the original view", async () => {
+    const user = userEvent.setup();
+    mount(<Navigation />);
+    await user.click(screen.getByRole("link", { name: "Research details" }));
+    expect(screen.getByText("advanced")).toBeVisible();
+    expect(JSON.parse(localStorage.getItem("algotr-pref:experience") ?? '""')).toBe("standard");
+    await user.click(screen.getByRole("button", { name: "Back to standard" }));
+    expect(screen.getByText("standard")).toBeVisible();
+    expect(standardReturnPath({ standardReturn: "/command-center?view=orders" })).toBe(
+      "/command-center?view=orders",
+    );
+    expect(standardReturnPath({ standardReturn: "//example.com" })).toBeUndefined();
+  });
+  it("loads only the selected activity view and defers execution detail", async () => {
+    const user = userEvent.setup();
+    mount(<Activity />);
+    await screen.findByText("No recorded decisions yet.");
+    expect(requests).not.toContain("GET /orders");
+    expect(requests).not.toContain("GET /systematic/execution-trace");
+    await user.click(screen.getByRole("button", { name: "Orders" }));
+    await screen.findByText("No broker orders reported in the returned history.");
+    expect(requests).not.toContain("GET /systematic/execution-trace");
+    await user.click(screen.getByText("Show automation execution records"));
+    await screen.findByText("No automation execution records returned.");
+    await user.click(screen.getByRole("button", { name: "Alerts" }));
+    await screen.findByText("No alerts returned.");
+    expect(requests.every((request) => request.startsWith("GET "))).toBe(true);
+  });
+  it("only acknowledges a critical alert after explicit action and does not imply resolution", async () => {
+    alerts = [
+      { ...criticalAlert, id: "cleared", title: "Old alert", cleared: "2026-12-25T08:01:00Z" },
+      criticalAlert,
+    ];
+    const user = userEvent.setup();
+    mount(<Activity />);
+    await user.click(screen.getByRole("button", { name: "Alerts" }));
+    const region = await screen.findByRole("region", { name: "Alerts" });
+    await within(region).findByText("Connection interrupted");
+    expect(within(region).getAllByRole("button", { name: "Acknowledge" })).toHaveLength(1);
+    expect(requests.some((r) => r.startsWith("POST"))).toBe(false);
+    await user.click(within(region).getByRole("button", { name: "Acknowledge" }));
+    await waitFor(() =>
+      expect(requests.filter((r) => r === "POST /alerts/test-alert/ack")).toHaveLength(1),
+    );
+    await within(region).findByText(
+      "Acknowledged. This does not resolve the underlying protection issue.",
+    );
+    expect(within(region).getByText("Acknowledged", { exact: true })).toBeVisible();
+  });
+  it("loads account history only when requested", async () => {
+    const user = userEvent.setup();
+    mount(<Portfolio />);
+    await screen.findByText("No holdings reported by the broker.");
+    expect(requests).not.toContain("GET /portfolio/history");
+    await user.click(screen.getByText("Show account value over time"));
+    await screen.findByText("Not enough verified account history to show a chart.");
+    expect(requests).toContain("GET /portfolio/history");
+  });
+  it("discloses risk editing only on request without performing a write", async () => {
+    const user = userEvent.setup();
+    mount(<RiskEditor compact />);
+    await screen.findByText("Maximum in one investment");
+    expect(screen.queryByLabelText("Maximum in one investment")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Change limits" }));
+    expect(screen.getByLabelText("Maximum in one investment")).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Cancel editing" }));
+    expect(screen.queryByLabelText("Maximum in one investment")).toBeNull();
+    expect(limitWrites).toHaveLength(0);
+  });
   it("completes guided setup review without a broker/settings mutation", async () => {
     const user = userEvent.setup();
     mount(<Setup />);
-    for (let i = 0; i < 4; i++)
+    for (let i = 0; i < 2; i++)
       await user.click(screen.getByRole("button", { name: /^Continue$/ }));
     await user.click(screen.getByRole("button", { name: "Finish setup review" }));
     expect(localStorage.getItem("algotr-pref:setup-reviewed")).toBe("true");

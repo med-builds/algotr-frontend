@@ -1,8 +1,8 @@
 import { Button, Callout, Icon, Spinner } from "@blueprintjs/core";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { time } from "../../format";
-import { isStandardPath, setExperience } from "../../shell/experience";
+import { isStandardPath } from "../../shell/experience";
 import { type Decision, decisionLabel } from "./model";
 
 export function Page({
@@ -48,24 +48,19 @@ export function Panel({
 }
 
 export function LinkAction({ to, children }: { to: string; children: ReactNode }) {
+  const location = useLocation();
   return (
     <Link
       className="consumer-link"
       to={to}
-      onClick={(event) => {
-        if (
-          !isStandardPath(to) &&
-          event.button === 0 &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          !event.altKey
-        )
-          setExperience("advanced");
-      }}
+      state={
+        !isStandardPath(to)
+          ? { standardReturn: location.pathname + location.search + location.hash }
+          : undefined
+      }
     >
       {children}
-      <Icon icon="arrow-right" size={14} />
+      <Icon icon="arrow-right" size={14} aria-hidden="true" />
     </Link>
   );
 }
@@ -105,19 +100,27 @@ export function Updated({ at }: { at: number }) {
   return <p className="consumer-note">Last received {time(new Date(at))}</p>;
 }
 
-export function DecisionRow({ decision, children }: { decision: Decision; children?: ReactNode }) {
+export function DecisionRow({
+  decision,
+  children,
+  compact = false,
+}: {
+  decision: Decision;
+  children?: ReactNode;
+  compact?: boolean;
+}) {
   return (
     <div className="consumer-item">
       <div className="consumer-item-top">
         <div>
           <strong>{decision.instrument}</strong>
-          <p>{decision.as_of}</p>
+          <p>{time(decision.as_of)}</p>
         </div>
         <Pill tone={decision.action === "reject" ? "warning" : "neutral"}>
           {decisionLabel(decision)}
         </Pill>
       </div>
-      <p>{decision.explanation || "No explanation recorded."}</p>
+      {!compact && <p>{decision.explanation || "No explanation recorded."}</p>}
       {children}
     </div>
   );

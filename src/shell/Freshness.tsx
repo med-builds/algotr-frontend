@@ -41,7 +41,8 @@ export function StaleBanner() {
   );
   const quotes = stale.filter((feed) => feed.kind === "quotes");
   const other = stale.filter((feed) => feed.kind !== "quotes");
-  if (stream.connected && !stale.length) return null;
+  const unavailable = freshness.isError;
+  if (stream.connected && !stale.length && !unavailable) return null;
   const parts = [
     ...(stream.connected
       ? []
@@ -54,10 +55,11 @@ export function StaleBanner() {
         ]
       : []),
     ...other.map((feed) => `${feed.name}: ${feed.detail}`),
+    ...(unavailable ? ["Market data freshness unavailable"] : []),
   ];
-  const severe = !stream.connected || stale.some((feed) => feed.level === "error");
+  const severe = (!standard && !stream.connected) || stale.some((feed) => feed.level === "error");
   const key = parts.join("|");
-  if (env === "paper" && dismissed === key) return null;
+  if (!standard && env === "paper" && dismissed === key) return null;
   return (
     <Callout
       className="stale-banner"
@@ -71,12 +73,10 @@ export function StaleBanner() {
           {standard ? (
             <>
               <strong>
-                {!stream.connected
-                  ? "Real-time updates are disconnected"
-                  : "Some information may be out of date"}
+                {!stream.connected ? "Live updates paused" : "Some information may be out of date"}
               </strong>
               <details>
-                <summary>Connection details</summary>
+                <summary>Details</summary>
                 {parts.join(" · ")}
               </details>
             </>
@@ -94,9 +94,9 @@ export function StaleBanner() {
               void freshness.refetch();
             }}
           >
-            Reconnect
+            {standard ? "Refresh" : "Reconnect"}
           </Button>
-          {env === "paper" ? (
+          {!standard && env === "paper" ? (
             <Button small minimal icon="minimize" onClick={() => setDismissed(key)}>
               Acknowledge
             </Button>
@@ -168,6 +168,7 @@ const LINKS: Record<string, { to: string; label: string }[]> = {
 };
 
 export function CriticalStrip() {
+  const standard = useExperience() === "standard";
   const client = useQueryClient();
   const alerts = useAlertsQuery();
   const ack = api.useMutation("post", "/alerts/{alert_id}/ack", {
@@ -177,6 +178,20 @@ export function CriticalStrip() {
     (alert) => alert.tier === "P0" && !alert.acknowledged && !alert.cleared,
   );
   if (!open.length) return null;
+  if (standard)
+    return (
+      <Callout intent="danger" icon="error" className="stale-banner" role="alert">
+        <div className="row">
+          <div className="grow">
+            <strong>
+              {open.length} critical {open.length === 1 ? "alert needs" : "alerts need"} attention
+            </strong>
+            <div>{open[0]?.title}</div>
+          </div>
+          <Link to="/command-center?view=alerts">Review alerts</Link>
+        </div>
+      </Callout>
+    );
   return (
     <Callout
       intent="danger"
