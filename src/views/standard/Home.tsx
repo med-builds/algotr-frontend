@@ -6,11 +6,40 @@ import {
   useDecisionsQuery,
   useReadinessQuery,
 } from "../../api/queries";
+import { ActionInbox } from "../../components/desk/ActionInbox";
+import { Readiness } from "../../components/desk/Readiness";
 import { signedPercent, tone } from "../../format";
 import { useDetailLevel } from "../../shell/detailLevel";
 import { readPref } from "../../shell/prefs";
-import { automationSummary, currency, nextHomeAction, observed, protectionSummary } from "./model";
-import { DecisionRow, LinkAction, Page, Panel, Pill, Unavailable, Updated } from "./shared";
+import { automationSummary, currency, nextHomeAction, observed } from "./model";
+import { DecisionRow, LinkAction, Page, Panel, Unavailable, Updated } from "./shared";
+
+const STRATEGY_WORKFLOW = [
+  {
+    title: "Explore research",
+    description: "Review strategy ideas, market data and available screening evidence.",
+    to: "/research",
+    action: "Open research",
+  },
+  {
+    title: "Test assumptions",
+    description: "Run a historical backtest and inspect its validation checks.",
+    to: "/backtesting",
+    action: "Open backtests",
+  },
+  {
+    title: "Review strategy evidence",
+    description: "Check lifecycle status, forward evidence and promotion requirements.",
+    to: "/strategies",
+    action: "Review strategies",
+  },
+  {
+    title: "Monitor model health and drift",
+    description: "Review shadow evaluation, retraining and any active model holds.",
+    to: "/signals",
+    action: "Open model monitoring",
+  },
+];
 
 export default function Home() {
   const [detailLevel] = useDetailLevel();
@@ -23,7 +52,6 @@ export default function Home() {
   const automation = observed(automationQuery);
   const readiness = observed(readinessQuery);
   const decisions = observed(decisionsQuery);
-  const protection = protectionSummary(readiness);
   const next =
     !accountQuery.isPending && !automationQuery.isPending
       ? nextHomeAction(account, automation, readiness, readPref("setup-reviewed", false))
@@ -31,6 +59,11 @@ export default function Home() {
 
   return (
     <Page title="Home">
+      <ActionInbox
+        dayPl={account?.day_pl}
+        lastEquity={account?.last_equity ?? account?.equity}
+        audience="standard"
+      />
       {next && (
         <section
           className={`consumer-setup-banner next-action ${next.kind}`}
@@ -98,15 +131,33 @@ export default function Home() {
             <Unavailable name="automation status" query={automationQuery} />
           )}
         </Panel>
-        <Panel title="Protection" action={<LinkAction to="/risk">Review checks</LinkAction>}>
-          <Pill tone={protection.tone}>{protection.title}</Pill>
-          <p>
-            {protection.count != null && protection.count > 0
-              ? `${protection.count} check${protection.count === 1 ? "" : "s"} need attention.`
-              : protection.description}
-          </p>
-        </Panel>
+        <Readiness detailed={detailed} />
       </div>
+      <Panel title="Strategy workflow">
+        <p>
+          Follow the evidence from research through paper monitoring. Research and backtests do not
+          submit orders; promotion and order execution keep their separate evidence and safety
+          gates.
+        </p>
+        <ol className="consumer-workflow">
+          {STRATEGY_WORKFLOW.map((step) => (
+            <li className="consumer-workflow-step" key={step.to}>
+              <div>
+                <h3>{step.title}</h3>
+                <p>{step.description}</p>
+              </div>
+              <LinkAction to={step.to}>{step.action}</LinkAction>
+            </li>
+          ))}
+          <li className="consumer-workflow-step">
+            <div>
+              <h3>Review paper automation</h3>
+              <p>Set the mode and review account, risk and order-level requirements.</p>
+            </div>
+            <LinkAction to="/automation">Open automation</LinkAction>
+          </li>
+        </ol>
+      </Panel>
       {detailed && (
         <Panel title="Quantitative and system detail">
           <dl className="consumer-diagnostic-grid">

@@ -10,6 +10,12 @@ export interface DeskActionItem {
   symbol?: string;
 }
 
+export interface ActionPresentation {
+  title: string;
+  detail: string;
+  technicalDetail?: string;
+}
+
 export interface ActionInboxInput {
   killState?: string;
   haltedReason?: string | null;
@@ -205,4 +211,61 @@ export function buildActionItems(input: ActionInboxInput): DeskActionItem[] {
   }
 
   return items.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+}
+
+/** Plain-language summaries for the Standard home. Exact evidence stays available on demand. */
+export function presentActionItem(
+  item: DeskActionItem,
+  audience: "standard" | "technical",
+): ActionPresentation {
+  if (audience === "technical") return { title: item.title, detail: item.detail };
+
+  const title =
+    item.id === "kill-switch-halted"
+      ? "Safety stop is active"
+      : item.id.startsWith("kill-state-")
+        ? "Risk controls are limiting activity"
+        : item.id.startsWith("compliance-")
+          ? `${item.symbol ?? "A holding"} failed Shariah screening`
+          : item.id === "reconciliation-diff"
+            ? "Account positions do not match"
+            : item.id === "drift-cut"
+              ? "Strategy size was reduced after monitoring"
+              : item.id === "system-errors"
+                ? "System health needs attention"
+                : item.id === "active-breakers"
+                  ? "Risk protection has blocked activity"
+                  : item.id.startsWith("shariah-impact-")
+                    ? `Shariah review needed for ${item.symbol ?? "a holding"}`
+                    : item.id === "recent-rejections"
+                      ? "Recent requests were declined"
+                      : item.id.startsWith("model-tech-fail-")
+                        ? "A model check needs review"
+                        : item.title;
+  const detail =
+    item.id === "kill-switch-halted"
+      ? "The safety stop is active. Review its reported reason before changing automation."
+      : item.id.startsWith("kill-state-")
+        ? "Risk controls are limiting activity. Review the current limits and stop state."
+        : item.id === "reconciliation-diff"
+          ? "The broker and account records disagree. Compare them before taking action."
+          : item.id === "drift-cut"
+            ? "Recent behavior crossed a monitoring threshold, so position size was reduced. The reported hold remains in force."
+            : item.id === "system-errors"
+              ? "A system check reported an issue. Review the health page for its service and details."
+              : item.id === "active-breakers"
+                ? "An independent risk breaker is active. Review its cause and current restrictions."
+                : item.id === "recent-rejections"
+                  ? "Review the audit log for the reported reasons these requests were declined."
+                  : item.id.startsWith("model-tech-fail-")
+                    ? "A model health check reported a technical failure. Review the evidence before changing automation."
+                    : item.detail;
+
+  return {
+    title,
+    detail,
+    ...(title !== item.title || detail !== item.detail
+      ? { technicalDetail: `${item.title} — ${item.detail}` }
+      : {}),
+  };
 }

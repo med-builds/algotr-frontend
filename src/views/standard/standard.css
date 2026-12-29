@@ -203,6 +203,51 @@
   font-weight: 600;
   letter-spacing: -0.015em;
 }
+.consumer-workflow {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.consumer-workflow-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 14px 0;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+.consumer-workflow-step h3 {
+  margin: 0 0 3px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.consumer-workflow-step p {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.action-inbox-evidence {
+  margin-top: 3px;
+  font-size: 12px;
+}
+.action-inbox-evidence summary {
+  cursor: pointer;
+  color: var(--md-sys-color-primary);
+}
+.action-inbox-evidence p {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 599px) {
+  .consumer-workflow-step {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .consumer-workflow-step .consumer-link {
+    justify-self: start;
+  }
+}
 .consumer-panel .consumer-status {
   font-size: 24px;
   font-weight: 600;

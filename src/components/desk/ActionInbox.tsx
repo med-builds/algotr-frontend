@@ -15,11 +15,12 @@ import {
 import { useSymbolDrawer } from "../../shell/symbolDrawer";
 import { SectionCard } from "../SectionCard";
 import { StatusBadge } from "../StatusBadge";
-import { type ActionSeverity, buildActionItems } from "./actionInboxModel";
+import { type ActionSeverity, buildActionItems, presentActionItem } from "./actionInboxModel";
 
 interface ActionInboxProps {
   dayPl?: number | null;
   lastEquity?: number | null;
+  audience?: "standard" | "technical";
 }
 
 function severityToRiskBadge(severity: ActionSeverity): {
@@ -35,7 +36,7 @@ function severityToRiskBadge(severity: ActionSeverity): {
  * Prioritized Attention Center ("Needs your decision") rendered on Desk & Command Center.
  * Reuses cached TanStack queries polled by the shell and renders non-color severity StatusBadges.
  */
-export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
+export function ActionInbox({ dayPl, lastEquity, audience = "technical" }: ActionInboxProps) {
   const navigate = useNavigate();
   const openSymbol = useSymbolDrawer();
 
@@ -207,12 +208,19 @@ export function ActionInbox({ dayPl, lastEquity }: ActionInboxProps) {
       <ul className="action-inbox-list">
         {items.map((item) => {
           const riskBadge = severityToRiskBadge(item.severity);
+          const presentation = presentActionItem(item, audience);
           return (
             <li key={item.id} className="action-inbox-row">
               <StatusBadge kind="risk" value={riskBadge.value} label={riskBadge.label} compact />
               <div className="action-inbox-copy">
-                <strong className="action-inbox-title">{item.title}</strong>
-                <span className="muted">{item.detail}</span>
+                <strong className="action-inbox-title">{presentation.title}</strong>
+                <span className="muted">{presentation.detail}</span>
+                {presentation.technicalDetail && (
+                  <details className="action-inbox-evidence">
+                    <summary>Technical evidence</summary>
+                    <p className="muted">{presentation.technicalDetail}</p>
+                  </details>
+                )}
               </div>
               <Button
                 small

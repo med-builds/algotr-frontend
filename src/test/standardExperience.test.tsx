@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../api/schema";
+import { buildActionItems, presentActionItem } from "../components/desk/actionInboxModel";
 import {
   effectiveExperience,
   STANDARD_DESTINATIONS,
@@ -14,6 +15,7 @@ import {
 import { TopBar } from "../shell/TopBar";
 import Activity from "../views/standard/Activity";
 import { AutomationEditor, RiskEditor } from "../views/standard/editors";
+import Home from "../views/standard/Home";
 import {
   type Account,
   type Automation,
@@ -230,6 +232,42 @@ function CurrentRoute() {
 }
 
 describe("consumer-first experience", () => {
+  it("puts prioritized attention and the evidence workflow on Home", async () => {
+    const user = userEvent.setup();
+    mount(
+      <>
+        <Home />
+        <CurrentRoute />
+      </>,
+    );
+
+    expect(await screen.findByRole("heading", { name: "Strategy workflow" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Autopilot" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Operational readiness" })).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "Open research" }));
+    await waitFor(() => {
+      expect(screen.getByText(/"pathname":"\/research"/)).toBeInTheDocument();
+    });
+  });
+
+  it("shows clear action summaries without losing their technical evidence", () => {
+    const item = buildActionItems({
+      driftCutStreams: [{ name: "ai-a2c", until: "2027-01-13" }],
+    }).find((candidate) => candidate.id === "drift-cut");
+    expect(item).toBeDefined();
+    if (!item) throw new Error("Expected a drift action item");
+
+    expect(presentActionItem(item, "standard")).toMatchObject({
+      title: "Strategy size was reduced after monitoring",
+      detail: expect.stringContaining("position size was reduced"),
+      technicalDetail: expect.stringContaining("ai-a2c through 2027-01-13"),
+    });
+    expect(presentActionItem(item, "technical")).toMatchObject({
+      title: item.title,
+      detail: item.detail,
+    });
+  });
+
   it("keeps advanced tools directly reachable and preserves a return path", async () => {
     const user = userEvent.setup();
     mount(
