@@ -16,42 +16,28 @@ import { DecisionRow, LinkAction, Page, Panel, Unavailable, Updated } from "./sh
 
 const STRATEGY_WORKFLOW = [
   {
-    title: "Set the universe and constraints",
-    description:
-      "Review eligible instruments and Shariah screening evidence before research or testing.",
-    to: "/compliance",
-    action: "Review screening",
-  },
-  {
     title: "Explore research",
-    description: "Compare strategy ideas and inspect the market evidence behind each candidate.",
+    description: "Review strategy ideas, market data and available screening evidence.",
     to: "/research",
     action: "Open research",
   },
   {
     title: "Test assumptions",
-    description: "Run a historical backtest and inspect its validation and bias checks.",
-    to: "/backtesting?family=halal-etf-trend&preset=standard",
+    description: "Run a historical backtest and inspect its validation checks.",
+    to: "/backtesting",
     action: "Open backtests",
   },
   {
-    title: "Compare models and forward evidence",
-    description: "Review model health, shadow evaluation, drift and any active model holds.",
-    to: "/signals",
-    action: "Review model evidence",
-  },
-  {
-    title: "Review lifecycle and promotion gates",
-    description: "Inspect candidate status, forward evidence and every independent promotion gate.",
+    title: "Review strategy evidence",
+    description: "Check lifecycle status, forward evidence and promotion requirements.",
     to: "/strategies",
     action: "Review strategies",
   },
   {
-    title: "Monitor approved practice trading",
-    description:
-      "Review paper mode and safeguards. Promotion does not bypass readiness or per-order approval.",
-    to: "/automation",
-    action: "Review Autopilot",
+    title: "Monitor model health and drift",
+    description: "Review shadow evaluation, retraining and any active model holds.",
+    to: "/signals",
+    action: "Open model monitoring",
   },
 ];
 
@@ -149,9 +135,9 @@ export default function Home() {
       </div>
       <Panel title="Strategy workflow">
         <p>
-          Carry a candidate through screening, research, backtesting, forward evaluation and
-          promotion review. Each stage has its own evidence; a passing result at one stage does not
-          clear a failed gate at another.
+          Follow the evidence from research through paper monitoring. Research and backtests do not
+          submit orders; promotion and order execution keep their separate evidence and safety
+          gates.
         </p>
         <ol className="consumer-workflow">
           {STRATEGY_WORKFLOW.map((step) => (
@@ -163,6 +149,13 @@ export default function Home() {
               <LinkAction to={step.to}>{step.action}</LinkAction>
             </li>
           ))}
+          <li className="consumer-workflow-step">
+            <div>
+              <h3>Review paper automation</h3>
+              <p>Set the mode and review account, risk and order-level requirements.</p>
+            </div>
+            <LinkAction to="/automation">Open automation</LinkAction>
+          </li>
         </ol>
       </Panel>
       {detailed && (

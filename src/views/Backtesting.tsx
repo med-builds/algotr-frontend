@@ -10,7 +10,6 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColDef } from "ag-grid-community";
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
 import { api, detail } from "../api/client";
 import { useBacktestRunQuery } from "../api/queries";
 import type { components } from "../api/schema";
@@ -73,27 +72,6 @@ const PRESETS: {
   { id: "deep", label: "Deep (8 yr)", years: 8, window: [50, 250, 25], top: [1, 3] },
 ];
 
-function initialBacktestSetup(search: URLSearchParams) {
-  const requestedFamily = search.get("family");
-  const family = FAMILIES.some((item) => item.value === requestedFamily)
-    ? (requestedFamily as Family)
-    : TREND.value;
-  const chosen = FAMILIES.find((item) => item.value === family) ?? TREND;
-  const preset = PRESETS.find((item) => item.id === search.get("preset")) ?? {
-    id: "standard",
-    label: "Standard (5 yr)",
-    years: 5,
-    window: [100, 250, 25] as [number, number, number],
-    top: [1, 2] as [number, number],
-  };
-  return {
-    family,
-    years: preset.years,
-    window: chosen.momentum ? chosen.window : preset.window,
-    top: preset.top,
-  };
-}
-
 export function backtestGate(
   checks: readonly { passed: boolean }[],
 ): "passed" | "failed" | "unknown" {
@@ -116,13 +94,11 @@ export function variantCount(
 function Form() {
   const client = useQueryClient();
   const phone = usePhone();
-  const [searchParams] = useSearchParams();
-  const [initial] = useState(() => initialBacktestSetup(searchParams));
-  const [family, setFamily] = useState<Family>(initial.family);
+  const [family, setFamily] = useState<Family>("halal-etf-trend");
   const chosen = FAMILIES.find((item) => item.value === family) ?? TREND;
-  const [window, setWindow] = useState<[number, number, number]>(initial.window);
-  const [top, setTop] = useState<[number, number]>(initial.top);
-  const [years, setYears] = useState(initial.years);
+  const [window, setWindow] = useState<[number, number, number]>(chosen.window);
+  const [top, setTop] = useState<[number, number]>([1, 2]);
+  const [years, setYears] = useState(5);
   const [event, setEvent] = useState(false);
   const submit = api.useMutation("post", "/systematic/backtests", {
     onSuccess: () => {
@@ -195,11 +171,6 @@ function Form() {
         </div>
       }
     >
-      {(searchParams.has("family") || searchParams.has("preset")) && (
-        <Callout compact intent="primary" icon="info-sign">
-          Workflow settings are prefilled for review. No backtest runs until you submit it.
-        </Callout>
-      )}
       <div className="form-row form-row-top">
         <FormGroup label="Rule" labelFor="bt-family" className="m-0">
           <HTMLSelect
