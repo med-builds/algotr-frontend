@@ -13,14 +13,26 @@ export const STANDARD_DESTINATIONS: { path: string; label: string; icon: IconNam
 ];
 
 export function standardPath(path: string) {
-  return path === "/dashboard" ? "/" : path === "/activity" ? "/command-center" : path;
+  const clean = path.split(/[?#]/, 1)[0] || "/";
+  return clean === "/dashboard" ? "/" : clean === "/activity" ? "/command-center" : clean;
 }
 
 export function isStandardPath(path: string) {
   return (
     STANDARD_DESTINATIONS.some((item) => item.path === standardPath(path)) ||
-    ["/setup", "/settings"].includes(path)
+    ["/setup", "/settings"].includes(standardPath(path))
   );
+}
+
+export function standardReturnPath(state: unknown): string | undefined {
+  if (!state || typeof state !== "object" || !("standardReturn" in state)) return undefined;
+  const path = state.standardReturn;
+  return typeof path === "string" &&
+    path.startsWith("/") &&
+    !path.startsWith("//") &&
+    isStandardPath(path)
+    ? path
+    : undefined;
 }
 
 export function effectiveExperience(preferred: Experience, path: string): Experience {

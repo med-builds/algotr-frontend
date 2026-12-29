@@ -7,7 +7,7 @@ import { emit } from "./commands";
 import { PRIMARY_DENSITIES, useDensity } from "./density";
 import { EnvChip } from "./EnvChip";
 import { accountEnvironment } from "./env";
-import { setExperience, useExperience } from "./experience";
+import { setExperience, standardReturnPath, useExperience } from "./experience";
 import { HealthStatus } from "./Footer";
 import { KillSwitch } from "./KillSwitch";
 import { usePhone } from "./mobile";
@@ -57,14 +57,15 @@ function StandardTopBar() {
             : "Account unverified"}
       </span>
       <div className="top-spacer" />
-      <Alerts />
+      <Alerts plain />
       <Button minimal icon="cog" aria-label="Settings" onClick={() => navigate("/settings")} />
       <KillSwitch plain />
     </header>
   );
 }
 function AdvancedTopBar({ theme: propTheme, onOpenCopilot }: Props) {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const returnPath = standardReturnPath(state);
   const navigate = useNavigate();
   const phone = usePhone();
   const [ctxTheme, setTheme] = useThemeControl();
@@ -95,10 +96,10 @@ function AdvancedTopBar({ theme: propTheme, onOpenCopilot }: Props) {
         aria-label="Switch to standard experience"
         onClick={() => {
           setExperience("standard");
-          navigate("/");
+          navigate(returnPath ?? "/");
         }}
       >
-        Standard
+        {returnPath ? "Back to Standard" : "Standard"}
       </Button>
       <HealthStatus />
       <Alerts />

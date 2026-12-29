@@ -196,17 +196,51 @@ export async function browserSmoke(env = process.env) {
                 await page.getByRole("button", { name: "Discard changes", exact: true }).click();
               }
             }
+            if (name === "Activity") {
+              await page.getByRole("button", { name: "Orders", exact: true }).click();
+              await page.getByRole("region", { name: "Recent broker orders" }).waitFor();
+              await page.getByText("Show automation execution records", { exact: true }).click();
+              await page
+                .getByRole("region", { name: "Automation execution records", exact: true })
+                .waitFor();
+              await page.getByRole("button", { name: "Alerts", exact: true }).click();
+              await page.getByRole("region", { name: "Alerts", exact: true }).waitFor();
+              await page.getByRole("button", { name: "Decisions", exact: true }).click();
+            }
+            if (name === "Portfolio") {
+              await page.getByText("Show account value over time", { exact: true }).click();
+              await page.getByRole("group", { name: "History period" }).waitFor();
+            }
             if (name === "Protection") {
               await page.getByRole("region", { name: "Safety checks" }).waitFor();
-              const limit = page.getByLabel("Maximum in one investment");
-              await limit.waitFor();
-              if (label === "mobile" && !(await limit.isDisabled()))
-                throw new Error("Mobile protection is writable");
+              await page.getByText("Maximum in one investment", { exact: true }).waitFor();
+              if (label === "mobile") {
+                if (await page.getByRole("button", { name: "Change limits" }).count())
+                  throw new Error("Mobile protection is writable");
+              } else {
+                await page.getByRole("button", { name: "Change limits" }).click();
+                await page.getByLabel("Maximum in one investment").waitFor();
+                await page.getByRole("button", { name: "Cancel editing" }).click();
+              }
+              await page.getByText("Show account and screening records", { exact: true }).click();
+              await page.getByRole("region", { name: "Shariah screening", exact: true }).waitFor();
             }
-            if (name === "Home" && env.ALGOTR_SMOKE_SCREENSHOTS)
+            if (
+              ["Home", "Autopilot", "Protection", "Activity"].includes(name) &&
+              env.ALGOTR_SMOKE_SCREENSHOTS
+            )
               await page.screenshot({
-                path: `${env.ALGOTR_SMOKE_SCREENSHOTS}/standard-${label}.png`,
+                path: `${env.ALGOTR_SMOKE_SCREENSHOTS}/standard-${label}${name === "Home" ? "" : `-${name.toLowerCase()}`}.png`,
               });
+            if (name === "Autopilot") {
+              await page.getByText("How decisions are made", { exact: true }).click();
+              await page.getByRole("link", { name: "Research and models in Advanced" }).click();
+              await page.getByRole("button", { name: "Switch to standard experience" }).waitFor();
+              await page.getByRole("button", { name: "Switch to standard experience" }).click();
+              await page.getByRole("heading", { name: "Autopilot", level: 1 }).waitFor();
+              if (new URL(page.url()).pathname !== "/ui/automation")
+                throw new Error("Did not return to Autopilot");
+            }
             results.push(`${label}: standard ${name}`);
           }
           standardPhase = "Settings";
@@ -215,7 +249,7 @@ export async function browserSmoke(env = process.env) {
           standardPhase = "Setup";
           await page.getByRole("link", { name: "Review account setup" }).click();
           await page.getByRole("heading", { name: "Set up ALGOTr" }).waitFor();
-          for (let step = 0; step < 4; step++) {
+          for (let step = 0; step < 2; step++) {
             standardPhase = `Setup step ${step + 1}`;
             await page.getByRole("button", { name: "Continue", exact: true }).click();
           }

@@ -622,3 +622,96 @@
     font-size: 11px;
   }
 }
+
+.consumer-status-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.consumer-issue-groups {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+}
+.consumer-issue {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 14px;
+  background: var(--md-sys-color-surface-container-low);
+  min-width: 0;
+}
+.consumer-issue h3 {
+  font-size: 15px;
+  margin: 0;
+}
+.consumer-issue p {
+  margin: 0;
+}
+.consumer-issue-record {
+  padding: 10px 0;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  overflow-wrap: anywhere;
+}
+.consumer-issue .consumer-link {
+  justify-self: start;
+}
+.consumer-limits {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.consumer-limits > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+.consumer-limits dd {
+  font-weight: 600;
+  margin: 0;
+  text-align: end;
+}
+.consumer-tabbar {
+  display: flex;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 24px;
+  padding: 3px;
+  gap: 3px;
+  width: min(100%, 400px);
+}
+.consumer-tabbar button {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-weight: 500;
+  cursor: pointer;
+}
+.consumer-tabbar button[aria-pressed="true"] {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+.consumer-tabbar button:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+.consumer-option:has(input:disabled) {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.consumer-setup-banner.review {
+  background: var(--warn-container);
+  color: var(--warn);
+}
+.consumer-issue-record:first-of-type {
+  margin-top: 6px;
+}

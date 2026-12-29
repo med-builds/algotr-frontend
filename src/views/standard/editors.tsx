@@ -5,12 +5,18 @@ import { api, detail, errorStatus } from "../../api/client";
 import { invalidateSettings } from "../../api/invalidation";
 import { useAccountQuery, useAutomationQuery, useReadinessQuery } from "../../api/queries";
 import type { components } from "../../api/schema";
-import { percent } from "../../format";
+import { percent, time } from "../../format";
 import { useServerDraft } from "../../forms/serverDraft";
 import { accountEnvironment } from "../../shell/env";
 import { usePhone } from "../../shell/mobile";
-import { automationChangeBlock, modeLabels, observed, validPercent } from "./model";
-import { Panel, Unavailable } from "./shared";
+import {
+  automationChangeBlock,
+  automationSummary,
+  modeLabels,
+  observed,
+  validPercent,
+} from "./model";
+import { LinkAction, Panel, Pill, Unavailable } from "./shared";
 
 function PercentField({
   label,
@@ -173,11 +179,23 @@ export function AutomationEditor() {
     }
   };
   return (
-    <Panel title="Your automation preferences">
+    <Panel title="Autopilot mode">
       {!draft || !automation ? (
         <Unavailable name="automation preferences" query={automationQuery} />
       ) : (
         <>
+          <div className="consumer-status-line">
+            <span>Current status</span>
+            <Pill
+              tone={automation.halted || automation.kill_state !== "normal" ? "danger" : "neutral"}
+            >
+              {automationSummary(automation, account)}
+            </Pill>
+          </div>
+          {automation.next_run && (
+            <p className="consumer-note">Next scheduled run: {time(automation.next_run)}</p>
+          )}
+          {automation.halted && <LinkAction to="/risk">Review the emergency stop</LinkAction>}
           {phone && (
             <Callout compact>
               Review on this device. Use a larger screen to save trading settings.
@@ -199,13 +217,20 @@ export function AutomationEditor() {
                   type="radio"
                   name="automation-mode"
                   checked={draft.mode === mode}
+                  disabled={
+                    draft.mode !== mode &&
+                    Boolean(automationChangeBlock(account, automation, readiness, mode))
+                  }
                   onChange={() => {
                     setFeedback("");
                     setDraft({ ...draft, mode });
                   }}
                 />
                 <span>
-                  <strong>{modeLabels[mode]}</strong>
+                  <strong>
+                    {modeLabels[mode]}
+                    {automation.config.mode === mode ? " · Current" : ""}
+                  </strong>
                   <small>
                     {mode === "off"
                       ? "No new scheduled automation runs. Existing holdings and orders are not canceled."
@@ -217,26 +242,52 @@ export function AutomationEditor() {
               </label>
             ))}
           </fieldset>
-          <div className="consumer-grid">
-            <PercentField
-              label="Account share for Autopilot"
-              help="Maximum share allocated to the automated strategy book."
-              value={draft.allocation}
-              min={1}
-              max={100}
-              disabled={blocked}
-              onChange={(allocation) => setDraft({ ...draft, allocation })}
-            />
-            <PercentField
-              label="Autopilot loss limit"
-              help="Drawdown threshold for the automation protection to flatten its book; not a guaranteed maximum loss."
-              value={draft.max_drawdown}
-              min={2}
-              max={50}
-              disabled={blocked}
-              onChange={(max_drawdown) => setDraft({ ...draft, max_drawdown })}
-            />
-          </div>
+          {draft.mode !== "paper" &&
+            automationChangeBlock(account, automation, readiness, "paper") && (
+              <p className="consumer-note">
+                Practice trading is not currently available.{" "}
+                <LinkAction to="/risk">Review protection</LinkAction>
+              </p>
+            )}
+          <details className="consumer-details">
+            <summary>
+              Allocation and loss limit
+              {dirty &&
+              (draft.allocation !== automation.config.allocation ||
+                draft.max_drawdown !== automation.config.max_drawdown)
+                ? " · Unsaved changes"
+                : ""}
+            </summary>
+            <p>
+              Current allocation: {percent(automation.config.allocation)} · Loss threshold:{" "}
+              {percent(automation.config.max_drawdown)}
+            </p>
+            <div className="consumer-grid">
+              <PercentField
+                label="Account share for Autopilot"
+                help="Maximum share allocated to the automated strategy book."
+                value={draft.allocation}
+                min={1}
+                max={100}
+                disabled={blocked}
+                onChange={(allocation) => setDraft({ ...draft, allocation })}
+              />
+              <PercentField
+                label="Autopilot loss limit"
+                help="Drawdown threshold for the automation protection to flatten its book; not a guaranteed maximum loss."
+                value={draft.max_drawdown}
+                min={2}
+                max={50}
+                disabled={blocked}
+                onChange={(max_drawdown) => setDraft({ ...draft, max_drawdown })}
+              />
+            </div>
+          </details>
+          {!valid && (
+            <Callout compact intent="warning">
+              Review the allocation and loss limit before saving.
+            </Callout>
+          )}
           {conflict && (
             <Callout intent="warning">
               Settings changed on the server. Discard your edits and review the current settings.
@@ -338,7 +389,8 @@ const fields: { key: keyof Limits; label: string; help: string; min: number; max
   },
 ];
 
-export function RiskEditor() {
+export function RiskEditor({ compact = false }: { compact?: boolean } = {}) {
+  const [editing, setEditing] = useState(!compact);
   const phone = usePhone();
   const client = useQueryClient();
   const accountQuery = useAccountQuery();
@@ -367,6 +419,7 @@ export function RiskEditor() {
       discard();
       setReview(false);
       setFeedback("Protection limits saved.");
+      if (compact) setEditing(false);
     },
   });
   const blocked =
@@ -410,50 +463,79 @@ export function RiskEditor() {
               A verified practice account is required to save changes.
             </Callout>
           )}
-          <div className="consumer-grid three">
-            {fields.map((field) => (
-              <PercentField
-                key={field.key}
-                label={field.label}
-                help={field.help}
-                min={field.min}
-                max={field.max}
-                value={draft[field.key]}
-                disabled={blocked}
-                onChange={(value) => setDraft({ ...draft, [field.key]: value })}
-              />
-            ))}
-          </div>
-          {conflict && (
-            <Callout intent="warning">
-              Settings changed. Discard and review the latest values.
-            </Callout>
+          {compact && (!editing || phone) ? (
+            <>
+              <dl className="consumer-limits">
+                {fields.map((field) => (
+                  <div key={field.key}>
+                    <dt>{field.label}</dt>
+                    <dd>{percent(saved[field.key])}</dd>
+                  </div>
+                ))}
+              </dl>
+              {!phone && (
+                <div className="consumer-actions">
+                  <Button
+                    disabled={blocked}
+                    onClick={() => {
+                      setFeedback("");
+                      setEditing(true);
+                    }}
+                  >
+                    Change limits
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="consumer-grid three">
+                {fields.map((field) => (
+                  <PercentField
+                    key={field.key}
+                    label={field.label}
+                    help={field.help}
+                    min={field.min}
+                    max={field.max}
+                    value={draft[field.key]}
+                    disabled={blocked}
+                    onChange={(value) => setDraft({ ...draft, [field.key]: value })}
+                  />
+                ))}
+              </div>
+              {conflict && (
+                <Callout intent="warning">
+                  Settings changed. Discard and review the latest values.
+                </Callout>
+              )}
+              <div className="consumer-actions">
+                <Button
+                  intent="primary"
+                  disabled={blocked || !dirty || !valid}
+                  onClick={() => {
+                    save.reset();
+                    setCheckError("");
+                    setReview(true);
+                  }}
+                >
+                  Review limits
+                </Button>
+                {(dirty || compact) && (
+                  <Button
+                    minimal
+                    disabled={checking || save.isPending}
+                    onClick={() => {
+                      discard();
+                      setReview(false);
+                      if (compact) setEditing(false);
+                    }}
+                  >
+                    {compact ? "Cancel editing" : "Discard changes"}
+                  </Button>
+                )}
+              </div>
+            </>
           )}
-          <div className="consumer-actions">
-            <Button
-              intent="primary"
-              disabled={blocked || !dirty || !valid}
-              onClick={() => {
-                save.reset();
-                setCheckError("");
-                setReview(true);
-              }}
-            >
-              Review limits
-            </Button>
-            {dirty && (
-              <Button
-                minimal
-                disabled={checking || save.isPending}
-                onClick={() => {
-                  discard();
-                  setReview(false);
-                }}
-              >
-                Discard changes
-              </Button>
-            )}
-          </div>
           {feedback && <p role="status">{feedback}</p>}
           <Review
             title="Review protection limits"
