@@ -5949,6 +5949,25 @@ body.is-phone .shell-top .m3-bottom-nav-item {
   display: block;
   margin-top: var(--space-1);
 }
+.readiness-review-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-top: var(--space-2);
+  color: var(--md-sys-color-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.readiness-review-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.readiness-review-link:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 
 .overview-primary {
   display: grid;
@@ -6073,6 +6092,9 @@ body.is-phone .shell-top .m3-bottom-nav-item {
 .readiness-issue > .readiness-detail {
   margin: 0;
   padding: 0 var(--space-4) var(--space-4);
+}
+.readiness-issue > .readiness-review-link {
+  margin: 0 var(--space-4) var(--space-3);
 }
 .readiness-all-checks,
 .readiness-reasons {

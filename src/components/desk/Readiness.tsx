@@ -1,13 +1,38 @@
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useReadinessQuery } from "../../api/queries";
 import type { components } from "../../api/schema";
 import { time } from "../../format";
+import { isStandardPath } from "../../shell/experience";
 import { Loadable } from "../Loadable";
 import { SectionCard } from "../SectionCard";
 import { StatusBadge } from "../StatusBadge";
 
 type State = components["schemas"]["ReadinessCheck"]["state"];
 type Check = components["schemas"]["ReadinessCheck"];
+
+const checkDestinations: Record<string, { to: string; label: string }> = {
+  "Automation mode": { to: "/automation", label: "Review Autopilot" },
+  "Automation halt": { to: "/risk", label: "Review safety stop" },
+  "Drawdown protection": { to: "/risk", label: "Review loss protection" },
+  "Broker restriction": { to: "/setup", label: "Review account" },
+  "Cash and long-only account": { to: "/setup", label: "Review account" },
+  "Trading node": { to: "/system", label: "Review connection" },
+  "Independent breakers": { to: "/risk", label: "Review safeguards" },
+  "Model drift": { to: "/signals", label: "Review model monitoring" },
+  "Model registry": { to: "/strategies", label: "Review model records" },
+  "Strategy lifecycle": { to: "/strategies", label: "Review strategy evidence" },
+  "Market data": { to: "/system", label: "Review market data" },
+  "Shariah evidence": { to: "/compliance", label: "Review Shariah screening" },
+  "Persistent operational evidence": { to: "/system", label: "Review stored evidence" },
+  "AI ensemble gate": { to: "/signals", label: "Review model eligibility" },
+  Reconciliation: { to: "/reconciliation", label: "Review reconciliation" },
+  "Audit chain": { to: "/audit", label: "Review decision records" },
+  "Order authorization": { to: "/orders", label: "Review order checks" },
+};
+
+function destinationFor(check: Check) {
+  return checkDestinations[check.name] ?? { to: "/system", label: "Review system evidence" };
+}
 
 const labels: Record<State, string> = {
   clear: "No reported issue",
@@ -56,12 +81,30 @@ function Badge({ state }: { state: State }) {
 }
 
 function CheckRow({ check, detailed }: { check: Check; detailed: boolean }) {
+  const location = useLocation();
   const name = detailed ? check.name : (overviewNames[check.name] ?? check.name);
+  const destination = destinationFor(check);
+  const review =
+    check.state !== "clear" ? (
+      <Link
+        className="readiness-review-link"
+        to={destination.to}
+        aria-label={`${destination.label}: ${name}`}
+        state={
+          !isStandardPath(destination.to)
+            ? { standardReturn: location.pathname + location.search + location.hash }
+            : undefined
+        }
+      >
+        {destination.label}
+      </Link>
+    ) : null;
   return detailed ? (
     <div className="readiness-check" key={check.name}>
       <span className="grow">
         <strong>{name}</strong>
         <span className="caption muted readiness-detail">{check.detail}</span>
+        {review}
       </span>
       <Badge state={check.state} />
     </div>
@@ -72,6 +115,7 @@ function CheckRow({ check, detailed }: { check: Check; detailed: boolean }) {
         <Badge state={check.state} />
       </summary>
       <p className="caption muted readiness-detail">{check.detail}</p>
+      {review}
     </details>
   );
 }
@@ -138,7 +182,9 @@ export function Readiness({ detailed = false }: { detailed?: boolean }) {
   const message = evidence
     ? readinessMessage(evidence.state, attention.length, expectedMode)
     : undefined;
-  const shown = detailed ? checks : attention.slice(0, 4);
+  // Keep every unresolved check in the default attention list. Each one has a
+  // route to the workflow that owns its evidence, so users do not have to hunt.
+  const shown = detailed ? checks : attention;
   return (
     <SectionCard
       id="readiness-summary"
@@ -200,7 +246,19 @@ export function Readiness({ detailed = false }: { detailed?: boolean }) {
                 )}
               </section>
             ) : (
-              <p className="readiness-clear">No reported issues in the returned checks.</p>
+              <>
+                <p className="readiness-clear">No reported issues in the returned checks.</p>
+                {checks.length > 0 && (
+                  <details className="readiness-all-checks">
+                    <summary>Review all {checks.length} checks and their evidence</summary>
+                    <div className="readiness-checks detailed">
+                      {checks.map((check) => (
+                        <CheckRow key={check.name} check={check} detailed />
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </>
             )}
 
             {!detailed && orderCheck && (
