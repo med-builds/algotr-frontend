@@ -11,6 +11,7 @@ import {
   standardReturnPath,
   useExperience,
 } from "../shell/experience";
+import { TopBar } from "../shell/TopBar";
 import Activity from "../views/standard/Activity";
 import { AutomationEditor, RiskEditor } from "../views/standard/editors";
 import {
@@ -223,7 +224,30 @@ function Navigation() {
   );
 }
 
+function CurrentRoute() {
+  const location = useLocation();
+  return <output>{JSON.stringify({ pathname: location.pathname, state: location.state })}</output>;
+}
+
 describe("consumer-first experience", () => {
+  it("keeps advanced tools directly reachable and preserves a return path", async () => {
+    const user = userEvent.setup();
+    mount(
+      <>
+        <TopBar onOpenCopilot={() => {}} />
+        <CurrentRoute />
+      </>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open workspaces and tools" }));
+    await screen.findByRole("heading", { name: "Workspaces and tools" });
+    await user.click(screen.getByRole("menuitem", { name: "Research" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/"pathname":"\/research"/)).toBeInTheDocument();
+      expect(screen.getByText(/"standardReturn":"\/"/)).toBeInTheDocument();
+    });
+  });
   it("uses five plain destinations, preserves aliases and advanced deep links", () => {
     expect(STANDARD_DESTINATIONS.map((item) => item.label)).toEqual([
       "Home",

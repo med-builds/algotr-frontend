@@ -1,4 +1,4 @@
-import { Button, ButtonGroup, PopoverNext, Switch } from "@blueprintjs/core";
+import { Button, ButtonGroup, Menu, MenuItem, PopoverNext, Switch } from "@blueprintjs/core";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useAccountQuery } from "../api/queries";
@@ -8,7 +8,7 @@ import { PRIMARY_DENSITIES, useDensity } from "./density";
 import { DetailLevelControl } from "./detailLevel";
 import { EnvChip } from "./EnvChip";
 import { accountEnvironment } from "./env";
-import { setExperience, standardReturnPath, useExperience } from "./experience";
+import { isStandardPath, setExperience, standardReturnPath, useExperience } from "./experience";
 import { HealthStatus } from "./Footer";
 import { KillSwitch } from "./KillSwitch";
 import { usePhone } from "./mobile";
@@ -21,7 +21,7 @@ import {
   type Zone,
 } from "./prefs";
 import { type Theme, useThemeControl } from "./theme";
-import { activeTabForPath, workspaceForPath } from "./workspaces";
+import { activeTabForPath, WORKSPACES, workspaceForPath } from "./workspaces";
 
 interface Props {
   theme?: Theme;
@@ -45,6 +45,7 @@ function StandardTopBar() {
     account.isError || Date.now() - account.dataUpdatedAt > 120_000,
   );
   const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
   return (
     <header className="shell-top standard-top">
       <span
@@ -58,11 +59,80 @@ function StandardTopBar() {
             : "Account unverified"}
       </span>
       <div className="top-spacer" />
+      <StandardWorkspacePicker returnPath={`${pathname}${search}${hash}`} />
+      <Button
+        minimal
+        icon="search"
+        aria-label="Search tools"
+        title="Search workspaces and tools (Ctrl+K)"
+        onClick={() => emit("palette")}
+      >
+        <span className="standard-search-label">Search</span>
+      </Button>
       <DetailLevelControl compact />
       <Alerts plain />
       <Button minimal icon="cog" aria-label="Settings" onClick={() => navigate("/settings")} />
       <KillSwitch plain />
     </header>
+  );
+}
+
+function StandardWorkspacePicker({ returnPath }: { returnPath: string }) {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const workspaces = WORKSPACES.filter((workspace) => workspace.id !== "overview");
+  return (
+    <PopoverNext
+      isOpen={open}
+      onInteraction={setOpen}
+      placement="bottom-end"
+      content={
+        <div className="standard-tools-popover">
+          <div className="standard-tools-heading">
+            <h2>Workspaces and tools</h2>
+            <span>Research, monitor, and manage from here.</span>
+          </div>
+          <div className="standard-tools-grid">
+            {workspaces.map((workspace) => (
+              <section className="standard-tools-group" key={workspace.id}>
+                <h2>{workspace.label}</h2>
+                <Menu>
+                  {workspace.tabs.map((tab) => (
+                    <MenuItem
+                      key={tab.path}
+                      icon={tab.icon}
+                      text={tab.label}
+                      onClick={() => {
+                        setOpen(false);
+                        navigate(
+                          tab.path,
+                          isStandardPath(tab.path)
+                            ? undefined
+                            : { state: { standardReturn: returnPath } },
+                        );
+                      }}
+                    />
+                  ))}
+                </Menu>
+              </section>
+            ))}
+          </div>
+          <p className="standard-tools-footer">
+            Detailed controls and evidence stay available in each workspace.
+          </p>
+        </div>
+      }
+    >
+      <Button
+        minimal
+        icon="applications"
+        rightIcon="caret-down"
+        aria-label="Open workspaces and tools"
+        aria-expanded={open}
+      >
+        <span className="standard-workspaces-label">Workspaces</span>
+      </Button>
+    </PopoverNext>
   );
 }
 function AdvancedTopBar({ theme: propTheme, onOpenCopilot }: Props) {
