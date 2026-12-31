@@ -85,9 +85,19 @@ const readiness: Readiness = {
   checked_at: new Date().toISOString(),
   reasons: ["Automation mode: off"],
   checks: [
-    { name: "Automation mode", state: "blocked", detail: "off" },
-    { name: "Cash and long-only account", state: "clear", detail: "Verified" },
-    { name: "Order authorization", state: "unknown", detail: "Per-order checks required" },
+    { name: "Automation mode", state: "blocked", detail: "off", required_for_practice: true },
+    {
+      name: "Cash and long-only account",
+      state: "clear",
+      detail: "Verified",
+      required_for_practice: true,
+    },
+    {
+      name: "Order authorization",
+      state: "unknown",
+      detail: "Per-order checks required",
+      required_for_practice: true,
+    },
   ],
 };
 const reply = (value: unknown, status = 200) =>
@@ -309,7 +319,12 @@ describe("consumer-first experience", () => {
       ...readiness,
       checks: [
         ...readiness.checks,
-        { name: "Shariah evidence", state: "unknown", detail: "Not supplied" },
+        {
+          name: "Shariah evidence",
+          state: "unknown",
+          detail: "Not supplied",
+          required_for_practice: true,
+        },
       ],
     };
     expect(automationChangeBlock(account, automation, blocked, "dry-run")).toBeUndefined();
@@ -340,13 +355,62 @@ describe("consumer-first experience", () => {
           name,
           state: "clear" as const,
           detail: "Reported",
+          required_for_practice: true,
         })),
-        { name: "Automation mode", state: "blocked", detail: "off" },
-        { name: "Order authorization", state: "unknown", detail: "Independent approvals required" },
+        { name: "Automation mode", state: "blocked", detail: "off", required_for_practice: true },
+        {
+          name: "Order authorization",
+          state: "unknown",
+          detail: "Independent approvals required",
+          required_for_practice: true,
+        },
       ],
     };
     expect(automationChangeBlock(account, automation, complete, "paper")).toBeUndefined();
     expect(complete.authorization_verified).toBe(false);
+  });
+  it("does not gate eligible rules on unrelated research failures, but keeps active failures blocking", () => {
+    const allChecks: Readiness = {
+      ...readiness,
+      checks: requiredPracticeChecks.map((name) => ({
+        name,
+        state: "clear",
+        detail: "Verified",
+        required_for_practice: true,
+      })),
+    };
+    const research: Readiness = {
+      ...allChecks,
+      checks: [
+        ...allChecks.checks.map((check) =>
+          check.name === "AI ensemble gate"
+            ? { ...check, state: "degraded" as const, required_for_practice: false }
+            : check,
+        ),
+        {
+          name: "Research market data",
+          state: "blocked",
+          detail: "BTC/USD cross_source",
+          required_for_practice: false,
+        },
+      ],
+    };
+    expect(protectionIssues(research)).toHaveLength(0);
+    expect(automationChangeBlock(account, automation, research, "paper")).toBeUndefined();
+    const active = {
+      ...research,
+      checks: research.checks.map((check) =>
+        check.name === "AI ensemble gate" ? { ...check, required_for_practice: true } : check,
+      ),
+    };
+    expect(automationChangeBlock(account, automation, active, "paper")).toMatch(/Resolve/);
+    const lifecycle = {
+      ...research,
+      checks: research.checks.map((check) =>
+        check.name === "Strategy lifecycle" ? { ...check, state: "unknown" as const } : check,
+      ),
+    };
+    expect(automationChangeBlock(account, automation, lifecycle, "paper")).toMatch(/Resolve/);
   });
   it("reviews risk limit writes using the current revision and retains hidden risk limits", async () => {
     const user = userEvent.setup();
@@ -418,7 +482,12 @@ describe("consumer-first experience", () => {
       ...readiness,
       checks: [
         ...readiness.checks,
-        { name: "Order authorization", state: "blocked" as const, detail: "Denied" },
+        {
+          name: "Order authorization",
+          state: "blocked" as const,
+          detail: "Denied",
+          required_for_practice: true,
+        },
       ],
     };
     expect(protectionSummary(blocked).title).toBe("Practice trading blocked");

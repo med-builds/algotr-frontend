@@ -157,9 +157,24 @@ describe("standard experience pure insights", () => {
       checked_at: "2026-12-29T10:00:00Z",
       reasons: ["Shariah screening stale"],
       checks: [
-        { name: "Automation mode", state: "blocked", detail: "dry-run" },
-        { name: "Shariah evidence", state: "blocked", detail: "Refresh overdue" },
-        { name: "Cash and long-only account", state: "clear", detail: "Verified" },
+        {
+          name: "Automation mode",
+          state: "blocked",
+          detail: "dry-run",
+          required_for_practice: true,
+        },
+        {
+          name: "Shariah evidence",
+          state: "blocked",
+          detail: "Refresh overdue",
+          required_for_practice: true,
+        },
+        {
+          name: "Cash and long-only account",
+          state: "clear",
+          detail: "Verified",
+          required_for_practice: true,
+        },
       ],
     };
     const split = splitProtectionIssues(readiness);

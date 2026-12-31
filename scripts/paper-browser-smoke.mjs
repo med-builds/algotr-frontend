@@ -206,6 +206,9 @@ export async function browserSmoke(env = process.env) {
                 await page.getByRole("button", { name: "Review changes", exact: true }).click();
                 await page.getByRole("dialog", { name: "Review automation changes" }).waitFor();
                 await page.getByRole("button", { name: "Cancel", exact: true }).click();
+                await page
+                  .getByRole("dialog", { name: "Review automation changes" })
+                  .waitFor({ state: "hidden" });
                 standardPhase = "Autopilot discard";
                 await page.getByRole("button", { name: "Discard changes", exact: true }).click();
               }
@@ -244,6 +247,7 @@ export async function browserSmoke(env = process.env) {
               env.ALGOTR_SMOKE_SCREENSHOTS
             )
               await page.screenshot({
+                animations: "disabled",
                 path: `${env.ALGOTR_SMOKE_SCREENSHOTS}/standard-${label}${name === "Home" ? "" : `-${name.toLowerCase()}`}.png`,
               });
             if (name === "Autopilot") {
