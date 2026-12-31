@@ -19,8 +19,10 @@ import { type LimitUsage, riskUtilization } from "./insights";
 import {
   automationChangeBlock,
   automationSummary,
+  checkLabels,
   modeLabels,
   observed,
+  protectionIssues,
   validPercent,
 } from "./model";
 import { LinkAction, Panel, Pill, Unavailable } from "./shared";
@@ -159,6 +161,8 @@ export function AutomationEditor() {
   const reason = draft
     ? automationChangeBlock(account, automation, readiness, draft.mode)
     : undefined;
+  const practiceBlock = automationChangeBlock(account, automation, readiness, "paper");
+  const practiceIssues = readiness ? protectionIssues(readiness) : [];
   const valid =
     !!draft && validPercent(draft.allocation, 1, 100) && validPercent(draft.max_drawdown, 2, 50);
   const submit = async () => {
@@ -279,13 +283,22 @@ export function AutomationEditor() {
               </label>
             ))}
           </fieldset>
-          {draft.mode !== "paper" &&
-            automationChangeBlock(account, automation, readiness, "paper") && (
-              <p className="consumer-note">
-                Practice trading is not currently available.{" "}
-                <LinkAction to="/risk">Review protection</LinkAction>
-              </p>
-            )}
+          {draft.mode !== "paper" && practiceBlock && (
+            <Callout compact intent="warning">
+              <strong>Practice trading is unavailable</strong>
+              <p>{practiceBlock}</p>
+              {practiceIssues.length > 0 && (
+                <ul>
+                  {practiceIssues.map((check) => (
+                    <li key={check.name}>
+                      {checkLabels[check.name] ?? check.name}: {check.detail}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <LinkAction to="/risk">Review protection</LinkAction>
+            </Callout>
+          )}
           <details className="consumer-details" open={detailed || undefined}>
             <summary>
               Allocation and loss limit

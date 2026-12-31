@@ -115,6 +115,11 @@ export function SafetyChecks({ compact = false }: { compact?: boolean }) {
                         <strong>{checkLabels[check.name] ?? check.name}</strong>
                         <Pill tone={stateTone[check.state]}>{stateLabels[check.state]}</Pill>
                       </div>
+                      {check.required_for_practice === false && (
+                        <p className="consumer-note">
+                          Research or inactive source; not a practice blocker.
+                        </p>
+                      )}
                       <p>{check.detail}</p>
                     </div>
                   ))

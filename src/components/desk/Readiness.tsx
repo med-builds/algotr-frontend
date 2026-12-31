@@ -62,6 +62,11 @@ function CheckRow({ check, detailed }: { check: Check; detailed: boolean }) {
       <span className="grow">
         <strong>{name}</strong>
         <span className="caption muted readiness-detail">{check.detail}</span>
+        {check.required_for_practice === false && (
+          <span className="caption muted">
+            Research or inactive source; not a practice blocker.
+          </span>
+        )}
       </span>
       <Badge state={check.state} />
     </div>
@@ -133,7 +138,11 @@ export function Readiness({ detailed = false }: { detailed?: boolean }) {
   const expectedMode = checks.find(isExpectedMode);
   const orderCheck = checks.find(isPerOrderCheck);
   const attention = checks.filter(
-    (check) => check.state !== "clear" && !isExpectedMode(check) && !isPerOrderCheck(check),
+    (check) =>
+      check.state !== "clear" &&
+      check.required_for_practice !== false &&
+      !isExpectedMode(check) &&
+      !isPerOrderCheck(check),
   );
   const message = evidence
     ? readinessMessage(evidence.state, attention.length, expectedMode)
@@ -173,14 +182,16 @@ export function Readiness({ detailed = false }: { detailed?: boolean }) {
               </p>
             )}
 
-            {attention.length > 0 ? (
+            {attention.length > 0 || detailed ? (
               <section aria-label="Checks requiring attention" className="readiness-issues">
                 <div className="readiness-list-heading">
                   <h3>Checks to review</h3>
                   <span>
                     {attention.length === 1
                       ? "1 check needs review"
-                      : `${attention.length} checks need review`}
+                      : attention.length === 0
+                        ? "No practice blockers"
+                        : `${attention.length} checks need review`}
                   </span>
                 </div>
                 <div className={`readiness-checks ${detailed ? "detailed" : "overview"}`}>

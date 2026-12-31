@@ -115,7 +115,12 @@ function startupInformation(check: Check) {
 
 export function protectionIssues(readiness: Readiness): ProtectionIssue[] {
   const reported = readiness.checks
-    .filter((check) => check.state !== "clear" && !startupInformation(check))
+    .filter(
+      (check) =>
+        check.state !== "clear" &&
+        check.required_for_practice !== false &&
+        !startupInformation(check),
+    )
     .map((check) => ({ ...check, reported: true }));
   // A missing check is a UI description of absent evidence, never a backend result.
   const missing = requiredPracticeChecks
@@ -124,6 +129,7 @@ export function protectionIssues(readiness: Readiness): ProtectionIssue[] {
       name,
       state: "unknown" as const,
       detail: "The latest response did not include this required check.",
+      required_for_practice: true,
       reported: false,
     }));
   return [...reported, ...missing].sort((a, b) => rank[a.state] - rank[b.state]);

@@ -8248,6 +8248,11 @@ export interface components {
             state: "clear" | "blocked" | "degraded" | "unknown";
             /** Detail */
             detail: string;
+            /**
+             * Required For Practice
+             * @default true
+             */
+            required_for_practice: boolean;
         };
         /** Reading */
         Reading: {
