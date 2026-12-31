@@ -98,8 +98,10 @@ describe("drift retraining status", () => {
     sharpe: null,
     target: {},
     unexplained: 0,
+    retrain_pending: false,
     challenger: {
       version: 3,
+      trained: "2027-01-11",
       days: 2,
       needed: 30,
       sharpe: 0.3,
@@ -371,6 +373,7 @@ describe("DriftBanner", () => {
         makeAgent({
           challenger: {
             version: 5,
+            trained: "2027-01-10",
             days: 3,
             needed: 30,
             sharpe: 0.4,

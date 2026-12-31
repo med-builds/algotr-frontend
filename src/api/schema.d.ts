@@ -3517,7 +3517,7 @@ export interface components {
              * Retrain Pending
              * @default false
              */
-            retrain_pending?: boolean;
+            retrain_pending: boolean;
         };
         /** AgentsStatus */
         AgentsStatus: {
@@ -4608,6 +4608,11 @@ export interface components {
         ChallengerStatus: {
             /** Version */
             version: number;
+            /**
+             * Trained
+             * Format: date
+             */
+            trained: string;
             /** Days */
             days: number;
             /** Needed */
@@ -9034,11 +9039,8 @@ export interface components {
              * @default false
              */
             enabled: boolean;
-            /**
-             * Model
-             * @default ProsusAI/finbert@0bc2ac1
-             */
-            model: string;
+            /** Model */
+            model?: string;
             /**
              * Scored
              * @default 0
