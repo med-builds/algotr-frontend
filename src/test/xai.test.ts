@@ -98,6 +98,7 @@ describe("drift retraining status", () => {
     sharpe: null,
     target: {},
     unexplained: 0,
+    retrain_pending: false,
     challenger: {
       version: 3,
       days: 2,

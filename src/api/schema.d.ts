@@ -3517,7 +3517,7 @@ export interface components {
              * Retrain Pending
              * @default false
              */
-            retrain_pending?: boolean;
+            retrain_pending: boolean;
         };
         /** AgentsStatus */
         AgentsStatus: {

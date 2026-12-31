@@ -30,12 +30,19 @@ async function inspectWorkspace(page, path, label) {
     case "/ui/strategies": {
       const search = page.getByRole("textbox", { name: "Search strategies" });
       await search.fill("__algotr_smoke_no_match__");
-      await page
-        .getByRole("status")
-        .filter({ hasText: /^0 of \d+ strategies$/ })
-        .waitFor();
+      const catalog = page.getByRole("region", { name: "Strategy catalog" });
+      await catalog.getByText("No matching strategies", { exact: true }).waitFor();
       await search.clear();
-      await page.getByLabel("Filter strategy status").selectOption("all");
+      await catalog
+        .getByText("No matching strategies", { exact: true })
+        .waitFor({ state: "hidden" });
+      const filters = page.getByRole("group", { name: "Filter strategy status" });
+      const selected = filters.getByRole("button", { name: /^Selected \(\d+\)$/ });
+      const all = filters.getByRole("button", { name: /^All \(\d+\)$/ });
+      await selected.click();
+      await filters.getByRole("button", { name: /^Selected \(\d+\)$/, pressed: true }).waitFor();
+      await all.click();
+      await filters.getByRole("button", { name: /^All \(\d+\)$/, pressed: true }).waitFor();
       break;
     }
     case "/ui/backtesting":
@@ -169,13 +176,20 @@ export async function browserSmoke(env = process.env) {
         let standardPhase = "switch";
         try {
           await page.getByRole("button", { name: "Switch to standard experience" }).click();
-          await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
+          // Settings is a shared destination, so changing mode preserves the route.
+          await page.getByRole("heading", { name: "Settings", exact: true, level: 1 }).waitFor();
           await page.getByText("Practice account", { exact: true }).waitFor();
           const nav = page.getByRole("navigation", { name: "Primary navigation" });
           for (const name of ["Home", "Portfolio", "Autopilot", "Activity", "Protection"]) {
             standardPhase = name;
             await nav.getByRole("link", { name, exact: true }).click();
-            await page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
+            await page
+              .getByRole("heading", {
+                name: name === "Home" ? "Overview" : name,
+                exact: true,
+                level: 1,
+              })
+              .waitFor();
             await page.getByText("Practice account", { exact: true }).waitFor();
             if (name === "Autopilot") {
               const off = page.getByRole("radio", { name: /^Off/ });
@@ -233,13 +247,16 @@ export async function browserSmoke(env = process.env) {
                 path: `${env.ALGOTR_SMOKE_SCREENSHOTS}/standard-${label}${name === "Home" ? "" : `-${name.toLowerCase()}`}.png`,
               });
             if (name === "Autopilot") {
+              standardPhase = "Autopilot technical return";
               await page.getByText("How decisions are made", { exact: true }).click();
-              await page.getByRole("link", { name: "Research and models in Advanced" }).click();
-              await page.getByRole("button", { name: "Switch to standard experience" }).waitFor();
+              await page.getByRole("link", { name: "Research and models in Technical" }).click();
+              await page.waitForURL(new URL("/ui/research", url).href);
+              await page
+                .getByRole("button", { name: "Switch to technical experience", pressed: true })
+                .waitFor();
               await page.getByRole("button", { name: "Switch to standard experience" }).click();
+              await page.waitForURL(new URL("/ui/automation", url).href);
               await page.getByRole("heading", { name: "Autopilot", level: 1 }).waitFor();
-              if (new URL(page.url()).pathname !== "/ui/automation")
-                throw new Error("Did not return to Autopilot");
             }
             results.push(`${label}: standard ${name}`);
           }
@@ -255,11 +272,11 @@ export async function browserSmoke(env = process.env) {
           }
           standardPhase = "Setup finish";
           await page.getByRole("button", { name: "Finish setup review" }).click();
-          await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
+          await page.getByRole("heading", { name: "Overview", level: 1 }).waitFor();
           standardPhase = "Setup reload";
           if (new URL(page.url()).pathname !== "/ui/") throw new Error("Noncanonical home route");
           await page.reload({ waitUntil: "domcontentloaded" });
-          await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
+          await page.getByRole("heading", { name: "Overview", level: 1 }).waitFor();
           if (errors.length)
             throw new Error(`${label}: standard experience caused an uncaught browser error`);
           results.push(`${label}: standard Settings`, `${label}: standard Setup`);
